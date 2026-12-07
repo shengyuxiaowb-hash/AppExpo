@@ -829,13 +829,32 @@ function makeSnapshot(countryCode, items, date = localDateStr()) {
   };
 }
 async function saveSnapshot(kv, countryCode, items) {
-  if (!kv) return;
+  if (!kv) return items || [];
   const date = localDateStr();
   const key = `snap:${countryCode}:${date}`;
+  const merged = /* @__PURE__ */ new Map();
   try {
-    await kv.put(key, makeSnapshot(countryCode, items, date), { type: "json", expirationTtl: SNAPSHOT_TTL_SECONDS });
+    const existing = await kv.get(key, { type: "json" });
+    for (const item of existing?.items || []) merged.set(placementKey(item), item);
   } catch {
   }
+  for (const item of items || []) {
+    const id = placementKey(item);
+    const previous = merged.get(id) || {};
+    merged.set(id, {
+      ...previous,
+      ...item,
+      appIcon: item.appIcon || previous.appIcon || "",
+      image: item.image || previous.image || "",
+      video: item.video || previous.video || ""
+    });
+  }
+  const mergedItems = [...merged.values()];
+  try {
+    await kv.put(key, makeSnapshot(countryCode, mergedItems, date), { type: "json", expirationTtl: SNAPSHOT_TTL_SECONDS });
+  } catch {
+  }
+  return mergedItems;
 }
 async function publishCollection(kv, captured) {
   if (!kv || !captured?.length) return;
@@ -1757,8 +1776,8 @@ async function captureCountry(countryCode, force = false, kv = null) {
     }
     if (!result.error) result.error = "";
     result.items = classifyItems(result.items, await loadHistory(kv));
+    result.items = await saveSnapshot(kv, countryCode, result.items);
     cache.set(countryCode, result);
-    await saveSnapshot(kv, countryCode, result.items);
     return { ...result, cached: false };
   })();
   inflight.set(countryCode, task);
@@ -1881,11 +1900,6 @@ function renderPage(snapshot, options = {}) {
   .game-name { font-size: 14px; font-weight: 650; line-height: 1.35; }
   .hit-count { font-size: 12px; color: var(--muted); margin-top: 3px; }
   .hit-count b { color: var(--ok); font-size: 14px; }
-  .flag-row { display: flex; flex-wrap: wrap; gap: 4px; }
-  .flag {
-    font-size: 10.5px; color: var(--muted); background: var(--panel-soft); border: 1px solid var(--line);
-    border-radius: 6px; padding: 2px 6px; font-weight: 500;
-  }
   .zero { opacity: .6; }
 
   /* \u6E38\u620F\u8BE6\u60C5 */
@@ -2134,7 +2148,6 @@ function renderGames() {
   el("meta").textContent = "\u672C\u5468\u6709\u65B0\u589E\u5C55\u4F4D\u7684\u6E38\u620F\uFF1A" + newGames.length + " \u4E2A"
     + " \xB7 \u66F4\u65B0\u4E8E " + new Date(overviewData.at).toLocaleString();
   wrap.innerHTML = '<div class="games-grid">' + games.map((g) => {
-    const hits = Object.keys(g.countries || {});
     const isNew = g.newTotal > 0;
     return '<div class="game-card' + (isNew ? " featured" : " zero") + '" data-key="' + escapeHtml(g.key) + '">'
       + '<div class="game-top">'
@@ -2145,7 +2158,6 @@ function renderGames() {
         ? '<b>0</b> \u4E2A\u5C55\u4F4D \xB7 \u672C\u5468\u672A\u4E0A\u699C'
         : '\u5171\u91C7\u96C6\u5230 <b>' + g.total + '</b> \u4E2A' + (g.newTotal ? '<br>\u65B0\u589E <b>' + g.newTotal + '</b> \u4E2A' : ''))
       + '</div></div></div>'
-      + (hits.length ? '<div class="flag-row">' + hits.map((c) => '<span class="flag">' + c + '</span>').join("") + '</div>' : '<div class="flag-row"><span class="flag">\u6682\u672A\u4E0A\u699C</span></div>')
       + '</div>';
   }).join("") + '</div>';
   wrap.querySelectorAll(".game-card").forEach((card) => {

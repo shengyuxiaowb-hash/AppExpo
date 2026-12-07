@@ -90,11 +90,6 @@
   .game-name { font-size: 14px; font-weight: 650; line-height: 1.35; }
   .hit-count { font-size: 12px; color: var(--muted); margin-top: 3px; }
   .hit-count b { color: var(--ok); font-size: 14px; }
-  .flag-row { display: flex; flex-wrap: wrap; gap: 4px; }
-  .flag {
-    font-size: 10.5px; color: var(--muted); background: var(--panel-soft); border: 1px solid var(--line);
-    border-radius: 6px; padding: 2px 6px; font-weight: 500;
-  }
   .zero { opacity: .6; }
 
   /* 游戏详情 */
@@ -343,7 +338,6 @@ function renderGames() {
   el("meta").textContent = "本周有新增展位的游戏：" + newGames.length + " 个"
     + " · 更新于 " + new Date(overviewData.at).toLocaleString();
   wrap.innerHTML = '<div class="games-grid">' + games.map((g) => {
-    const hits = Object.keys(g.countries || {});
     const isNew = g.newTotal > 0;
     return '<div class="game-card' + (isNew ? " featured" : " zero") + '" data-key="' + escapeHtml(g.key) + '">'
       + '<div class="game-top">'
@@ -354,7 +348,6 @@ function renderGames() {
         ? '<b>0</b> 个展位 · 本周未上榜'
         : '共采集到 <b>' + g.total + '</b> 个' + (g.newTotal ? '<br>新增 <b>' + g.newTotal + '</b> 个' : ''))
       + '</div></div></div>'
-      + (hits.length ? '<div class="flag-row">' + hits.map((c) => '<span class="flag">' + c + '</span>').join("") + '</div>' : '<div class="flag-row"><span class="flag">暂未上榜</span></div>')
       + '</div>';
   }).join("") + '</div>';
   wrap.querySelectorAll(".game-card").forEach((card) => {

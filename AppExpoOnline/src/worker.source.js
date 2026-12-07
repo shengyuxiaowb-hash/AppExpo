@@ -164,12 +164,30 @@ function makeSnapshot(countryCode, items, date = localDateStr()) {
 }
 
 async function saveSnapshot(kv, countryCode, items) {
-  if (!kv) return;
+  if (!kv) return items || [];
   const date = localDateStr();
   const key = `snap:${countryCode}:${date}`;
+  const merged = new Map();
   try {
-    await kv.put(key, makeSnapshot(countryCode, items, date), { type: "json", expirationTtl: SNAPSHOT_TTL_SECONDS });
+    const existing = await kv.get(key, { type: "json" });
+    for (const item of existing?.items || []) merged.set(placementKey(item), item);
   } catch { /* KV 写入失败不影响采集 */ }
+  for (const item of items || []) {
+    const id = placementKey(item);
+    const previous = merged.get(id) || {};
+    merged.set(id, {
+      ...previous,
+      ...item,
+      appIcon: item.appIcon || previous.appIcon || "",
+      image: item.image || previous.image || "",
+      video: item.video || previous.video || "",
+    });
+  }
+  const mergedItems = [...merged.values()];
+  try {
+    await kv.put(key, makeSnapshot(countryCode, mergedItems, date), { type: "json", expirationTtl: SNAPSHOT_TTL_SECONDS });
+  } catch { /* KV 写入失败不影响采集 */ }
+  return mergedItems;
 }
 
 async function publishCollection(kv, captured) {
@@ -1148,8 +1166,9 @@ async function captureCountry(countryCode, force = false, kv = null) {
     }
     if (!result.error) result.error = "";
     result.items = classifyItems(result.items, await loadHistory(kv));
+    // 同一天重复采集时只追加/更新，不删除之前已经成功记录的展位。
+    result.items = await saveSnapshot(kv, countryCode, result.items);
     cache.set(countryCode, result);
-    await saveSnapshot(kv, countryCode, result.items);
     return { ...result, cached: false };
   })();
   inflight.set(countryCode, task);
@@ -1276,11 +1295,6 @@ export function renderPage(snapshot, options = {}) {
   .game-name { font-size: 14px; font-weight: 650; line-height: 1.35; }
   .hit-count { font-size: 12px; color: var(--muted); margin-top: 3px; }
   .hit-count b { color: var(--ok); font-size: 14px; }
-  .flag-row { display: flex; flex-wrap: wrap; gap: 4px; }
-  .flag {
-    font-size: 10.5px; color: var(--muted); background: var(--panel-soft); border: 1px solid var(--line);
-    border-radius: 6px; padding: 2px 6px; font-weight: 500;
-  }
   .zero { opacity: .6; }
 
   /* 游戏详情 */
@@ -1529,7 +1543,6 @@ function renderGames() {
   el("meta").textContent = "本周有新增展位的游戏：" + newGames.length + " 个"
     + " · 更新于 " + new Date(overviewData.at).toLocaleString();
   wrap.innerHTML = '<div class="games-grid">' + games.map((g) => {
-    const hits = Object.keys(g.countries || {});
     const isNew = g.newTotal > 0;
     return '<div class="game-card' + (isNew ? " featured" : " zero") + '" data-key="' + escapeHtml(g.key) + '">'
       + '<div class="game-top">'
@@ -1540,7 +1553,6 @@ function renderGames() {
         ? '<b>0</b> 个展位 · 本周未上榜'
         : '共采集到 <b>' + g.total + '</b> 个' + (g.newTotal ? '<br>新增 <b>' + g.newTotal + '</b> 个' : ''))
       + '</div></div></div>'
-      + (hits.length ? '<div class="flag-row">' + hits.map((c) => '<span class="flag">' + c + '</span>').join("") + '</div>' : '<div class="flag-row"><span class="flag">暂未上榜</span></div>')
       + '</div>';
   }).join("") + '</div>';
   wrap.querySelectorAll(".game-card").forEach((card) => {
