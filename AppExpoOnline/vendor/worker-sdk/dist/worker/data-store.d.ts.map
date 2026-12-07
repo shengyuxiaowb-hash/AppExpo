@@ -1,0 +1,1 @@
+{"version":3,"file":"data-store.d.ts","sourceRoot":"","sources":["../../src/worker/data-store.ts"],"names":[],"mappings":"AAEA,OAAO,KAAK,EAKV,WAAW,EAGZ,MAAM,aAAa,CAAC;AACrB,OAAO,KAAK,EAAE,kBAAkB,EAAE,MAAM,mBAAmB,CAAC;AAC5D,OAAO,KAAK,EAAE,WAAW,EAAE,MAAM,cAAc,CAAC;AAEhD,wBAAgB,eAAe,CAAC,IAAI,EAAE,WAAW,EAAE,YAAY,EAAE,kBAAkB,GAAG,WAAW,CAqFhG"}

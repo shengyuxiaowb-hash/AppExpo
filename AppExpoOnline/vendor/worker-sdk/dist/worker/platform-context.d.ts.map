@@ -1,0 +1,1 @@
+{"version":3,"file":"platform-context.d.ts","sourceRoot":"","sources":["../../src/worker/platform-context.ts"],"names":[],"mappings":"AAEA,OAAO,KAAK,EAAkB,cAAc,EAAE,WAAW,EAAE,MAAM,aAAa,CAAC;AAa/E,wBAAgB,WAAW,CAAC,OAAO,EAAE,OAAO,GAAG,cAAc,GAAG,IAAI,CAYnE;AAED,wBAAgB,cAAc,CAAC,OAAO,EAAE,OAAO,GAAG,WAAW,GAAG,IAAI,CAEnE"}

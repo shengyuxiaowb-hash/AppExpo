@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AppExpo Online · 游戏展位监控</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f7fb;
+    --panel: #ffffff;
+    --panel-soft: #f0f2f7;
+    --line: #e4e8f0;
+    --text: #1c2333;
+    --muted: #6b7688;
+    --accent: #3d6ef7;
+    --accent2: #8b5cf6;
+    --ok: #16a34a;
+    --radius: 18px;
+    --shadow: 0 1px 2px rgba(16,24,40,.05), 0 8px 24px rgba(16,24,40,.06);
+    --shadow-lg: 0 20px 44px rgba(16,24,40,.14);
+  }
+  * { box-sizing: border-box; }
+  html { scrollbar-gutter: stable; }
+  body {
+    margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background:
+      radial-gradient(1000px 460px at 85% -8%, rgba(61,110,247,.10), transparent 60%),
+      radial-gradient(860px 420px at 5% -4%, rgba(139,92,246,.09), transparent 55%),
+      var(--bg);
+    color: var(--text); min-height: 100vh;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    background: rgba(255,255,255,.82); border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner { max-width: 1200px; margin: 0 auto; padding: 14px 20px 10px; }
+  .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .brand h1 { font-size: 19px; margin: 0; letter-spacing: .3px; cursor: pointer; }
+  .brand h1 .grad {
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .brand .tagline { color: var(--muted); font-size: 12.5px; }
+  .brand .spacer { flex: 1; }
+  .view-switch { display: flex; gap: 4px; background: var(--panel-soft); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+  .view-switch button {
+    background: transparent; color: var(--muted); border: none; border-radius: 999px;
+    padding: 6px 16px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all .18s;
+  }
+  .view-switch button.active { color: #fff; background: linear-gradient(90deg, var(--accent), var(--accent2)); box-shadow: 0 2px 8px rgba(61,110,247,.35); }
+  main { max-width: 1200px; margin: 0 auto; padding: 10px 20px 60px; }
+  .meta-bar { display: flex; align-items: center; gap: 12px; margin: 14px 0 6px; color: var(--muted); font-size: 12.5px; flex-wrap: wrap; }
+  .meta-bar .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(22,163,74,.15); }
+  .meta-bar .dot.err { background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.15); }
+  .btn {
+    margin-left: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 16px; font-size: 13px; font-weight: 500; cursor: pointer;
+    transition: all .18s; box-shadow: var(--shadow);
+  }
+  .btn:hover { border-color: rgba(61,110,247,.45); color: var(--accent); transform: translateY(-1px); }
+  .btn:disabled { opacity: .5; cursor: default; transform: none; }
+  .search-wrap { position: relative; margin: 10px 0 4px; }
+  .search-wrap input {
+    width: 100%; background: var(--panel); border: 1px solid var(--line); color: var(--text);
+    border-radius: 12px; padding: 10px 14px 10px 38px; font-size: 14px; outline: none;
+    transition: border-color .2s, box-shadow .2s; box-shadow: var(--shadow);
+  }
+  .search-wrap input:focus { border-color: rgba(61,110,247,.55); box-shadow: 0 0 0 4px rgba(61,110,247,.12); }
+  .search-wrap svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); opacity: .4; }
+
+  /* 游戏网格 */
+  .games-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 14px; }
+  .game-card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px; cursor: pointer; transition: transform .2s, box-shadow .2s, border-color .2s;
+    display: flex; flex-direction: column; gap: 10px; animation: rise .35s ease both; box-shadow: var(--shadow);
+  }
+  .game-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); border-color: rgba(61,110,247,.4); }
+  .game-card.featured { border-color: rgba(22,163,74,.3); }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .game-top { display: flex; align-items: center; gap: 12px; }
+  .game-top img.icon { width: 52px; height: 52px; border-radius: 13px; object-fit: cover; background: var(--panel-soft); box-shadow: 0 2px 8px rgba(16,24,40,.12); }
+  .game-top .icon-ph {
+    width: 52px; height: 52px; border-radius: 13px;
+    background: linear-gradient(135deg, rgba(61,110,247,.14), rgba(139,92,246,.14));
+    display: flex; align-items: center; justify-content: center; color: var(--accent); font-size: 20px; font-weight: 700;
+  }
+  .game-name { font-size: 14px; font-weight: 650; line-height: 1.35; }
+  .hit-count { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .hit-count b { color: var(--ok); font-size: 14px; }
+  .flag-row { display: flex; flex-wrap: wrap; gap: 4px; }
+  .flag {
+    font-size: 10.5px; color: var(--muted); background: var(--panel-soft); border: 1px solid var(--line);
+    border-radius: 6px; padding: 2px 6px; font-weight: 500;
+  }
+  .zero { opacity: .6; }
+
+  /* 游戏详情 */
+  .back {
+    display: inline-flex; align-items: center; gap: 6px; color: var(--text);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+    font-size: 13px; font-weight: 600; cursor: pointer; padding: 8px 18px; margin-top: 14px;
+    box-shadow: var(--shadow); transition: all .18s;
+  }
+  .back:hover { color: var(--accent); border-color: rgba(61,110,247,.45); transform: translateY(-1px); }
+  .detail-head { display: flex; align-items: center; gap: 16px; margin: 12px 0 4px; }
+  .detail-head img.icon { width: 72px; height: 72px; border-radius: 18px; object-fit: cover; background: var(--panel-soft); box-shadow: 0 8px 24px rgba(16,24,40,.14); }
+  .detail-head h2 { margin: 0 0 4px; font-size: 20px; }
+  .detail-head .sub { color: var(--muted); font-size: 13px; }
+  .hit-banner {
+    margin: 14px 0; border-radius: 14px; padding: 12px 16px; font-size: 14px;
+    background: linear-gradient(90deg, rgba(22,163,74,.08), rgba(61,110,247,.06));
+    border: 1px solid rgba(22,163,74,.22); box-shadow: var(--shadow);
+  }
+  .hit-banner b { color: var(--ok); }
+  .country-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+  .cc {
+    display: inline-flex; align-items: center; gap: 6px; background: var(--panel); color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px;
+    cursor: pointer; transition: transform .12s, box-shadow .18s, border-color .18s, color .18s;
+    box-shadow: var(--shadow); font-weight: 500; user-select: none;
+  }
+  .cc:active { transform: scale(.96); box-shadow: none; }
+  .cc .n { font-size: 11px; background: var(--panel-soft); border-radius: 999px; padding: 1px 7px; }
+  .cc.active .n { background: rgba(255,255,255,.25); color: #fff; }
+  .cc.hit { color: var(--text); border-color: rgba(22,163,74,.35); }
+  .cc.active { color: #fff; border-color: transparent; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; margin-top: 12px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    overflow: hidden; transition: transform .22s, box-shadow .22s, border-color .22s;
+    animation: rise .35s ease both; box-shadow: var(--shadow);
+  }
+  .card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); border-color: rgba(61,110,247,.4); }
+  .cover-wrap { position: relative; aspect-ratio: 16/9; background: var(--panel-soft); }
+  .cover-wrap img.cover, .cover-wrap video.cover { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cover-wrap.icon-cover {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: linear-gradient(135deg, #eef3ff 0%, #f7f0ff 100%);
+  }
+  .cover-wrap.icon-cover img.big-icon {
+    width: 84px; height: 84px; border-radius: 20px; object-fit: cover;
+    background: #fff; box-shadow: 0 8px 24px rgba(16,24,40,.16), 0 0 0 1px rgba(16,24,40,.05);
+  }
+  .cover-wrap.icon-cover .icon-label {
+    font-size: 13px; font-weight: 600; color: var(--text); max-width: 80%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .cover-wrap .fallback {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, rgba(61,110,247,.1), rgba(139,92,246,.1)); color: var(--muted); font-size: 13px;
+  }
+  .card .body { padding: 12px 14px 14px; display: flex; gap: 12px; align-items: center; }
+  .card img.icon { width: 52px; height: 52px; border-radius: 13px; object-fit: cover; background: var(--panel-soft); flex: 0 0 auto; box-shadow: 0 2px 8px rgba(16,24,40,.12); }
+  .card .txt { min-width: 0; }
+  .card .title { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .sub { color: var(--muted); font-size: 12px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; border-radius: 999px; padding: 3px 10px; margin-top: 7px;
+    background: rgba(61,110,247,.08); color: var(--accent); border: 1px solid rgba(61,110,247,.22); font-weight: 500;
+  }
+  .rank {
+    position: absolute; top: 10px; left: 10px; font-size: 11px; font-weight: 700; color: #fff;
+    background: rgba(15,23,42,.55); backdrop-filter: blur(8px); border-radius: 999px; padding: 3px 9px;
+  }
+  .rank.games { background: rgba(61,110,247,.85); }
+  .rank.today { background: rgba(139,92,246,.85); }
+  .skel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 14px; }
+  .skel { border-radius: var(--radius); height: 150px; }
+  .skel {
+    background: linear-gradient(100deg, var(--panel-soft) 40%, #e9edf5 50%, var(--panel-soft) 60%);
+    background-size: 200% 100%; animation: shimmer 1.3s infinite linear;
+  }
+  @keyframes shimmer { from { background-position: 130% 0; } to { background-position: -70% 0; } }
+  .empty, .error { color: var(--muted); padding: 60px 0; text-align: center; font-size: 14px; }
+  .error { color: #ef4444; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 24px 0 40px; }
+  @media (max-width: 640px) {
+    .games-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    .cards { grid-template-columns: 1fr; }
+    main { padding: 6px 14px 50px; }
+    .topbar-inner { padding: 12px 14px 8px; }
+  }
+</style>
+
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <h1 id="homeBtn">AppExpo <span class="grad">Online</span></h1>
+      <span class="tagline" id="tagline">心动游戏 · App Store 推荐展位监控</span>
+      <span class="spacer"></span>
+      <div class="view-switch">
+        <button id="viewGames" class="active">本周上榜游戏</button>
+        <button id="viewHistory">游戏上榜历史</button>
+      </div>
+    </div>
+  </div>
+</div>
+<main>
+  <div id="gamesView">
+    <div class="meta-bar">
+      <span class="dot" id="dot"></span><span id="meta">加载中…</span>
+      
+    </div>
+    <div class="search-wrap">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="search" type="search" placeholder="搜索心动游戏名 / App ID…">
+    </div>
+    <div id="gamesWrap"></div>
+  </div>
+  <div id="detailView" style="display:none;">
+    <button class="back" id="backBtn">← 返回游戏列表</button>
+    <div class="detail-head" id="detailHead"></div>
+    <div class="hit-banner" id="hitBanner"></div>
+    <div class="country-chips" id="countryChips"></div>
+    <div id="detailCards"></div>
+    <div id="historySection"></div>
+  </div>
+  <div id="historyView" style="display:none;">
+    <div class="meta-bar">
+      <span class="dot" id="dot4"></span><span id="meta4">选择一个游戏查看历史上榜记录</span>
+    </div>
+    <div class="search-wrap" style="margin-top:10px;">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="histSearch" type="search" placeholder="搜索心动游戏名 / App ID…">
+    </div>
+    <div class="games-grid" id="histGames" style="margin-top:12px;"></div>
+    <div id="histTimeline"></div>
+  </div>
+</main>
+<footer>AppExpo Online · 数据来自 App Store 公开网页数据</footer>
+<script>
+const COUNTRIES = [{"code":"US","path":"us","locale":"en-US","storefront":"143441-1,29","label":"United States","localName":"美国"},{"code":"JP","path":"jp","locale":"ja","storefront":"143462-9,29","label":"Japan","localName":"日本"},{"code":"KR","path":"kr","locale":"ko","storefront":"143466-13,29","label":"South Korea","localName":"韩国"},{"code":"CN","path":"cn","locale":"zh-Hans-CN","storefront":"143465-19,29","label":"China mainland","localName":"中国大陆"},{"code":"GB","path":"gb","locale":"en-GB","storefront":"143444-2,29","label":"United Kingdom","localName":"英国"},{"code":"TW","path":"tw","locale":"zh-Hant-TW","storefront":"143470-18,29","label":"Taiwan","localName":"中国台湾"},{"code":"HK","path":"hk","locale":"zh-Hant-HK","storefront":"143463-18,29","label":"Hong Kong","localName":"中国香港"},{"code":"SG","path":"sg","locale":"en-GB","storefront":"143464-2,29","label":"Singapore","localName":"新加坡"},{"code":"DE","path":"de","locale":"de-DE","storefront":"143443-4,29","label":"Germany","localName":"德国"},{"code":"FR","path":"fr","locale":"fr-FR","storefront":"143442-3,29","label":"France","localName":"法国"},{"code":"IN","path":"in","locale":"en-IN","storefront":"143467-10,29","label":"India","localName":"印度"},{"code":"BR","path":"br","locale":"pt-BR","storefront":"143455-5,29","label":"Brazil","localName":"巴西"},{"code":"CA","path":"ca","locale":"en-CA","storefront":"143459-6,29","label":"Canada","localName":"加拿大"},{"code":"MX","path":"mx","locale":"es-MX","storefront":"143468-11,29","label":"Mexico","localName":"墨西哥"},{"code":"SA","path":"sa","locale":"ar-SA","storefront":"143461-8,29","label":"Saudi Arabia","localName":"沙特"},{"code":"AU","path":"au","locale":"en-AU","storefront":"143460-7,29","label":"Australia","localName":"澳大利亚"},{"code":"NZ","path":"nz","locale":"en-NZ","storefront":"143471-17,29","label":"New Zealand","localName":"新西兰"},{"code":"ZA","path":"za","locale":"en-ZA","storefront":"143473-15,29","label":"South Africa","localName":"南非"}];
+const SNAPSHOT = {"at":1796634025204,"games":[{"key":"cn:心动小镇","name":"心动小镇","appIds":["1561903786","6746151928"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/af/85/79/af8579b8-3157-0a12-70bb-7bfd0d12a9c4/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"时下畅销","title":"时下畅销","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/af/85/79/af8579b8-3157-0a12-70bb-7bfd0d12a9c4/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"心动小镇","whitelistName":"心动小镇","id":"1561903786","position":23,"modulePosition":6,"status":"new","page":"games"},{"mediaMode":"event","sectionTitle":"精彩活动 不容错过","title":"12月3日|月光宝盒：失落之都","subtitle":"「失落之都·越野」「失落之都·穿行」现已上线","image":"https://is1-ssl.mzstatic.com/image/thumb/5QwwY3JOrCNFdOvDGwCx9w/1180x1180bb.jpg","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/af/85/79/af8579b8-3157-0a12-70bb-7bfd0d12a9c4/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"心动小镇","whitelistName":"心动小镇","id":"1561903786","position":12,"modulePosition":28,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"人气模拟经营游戏","title":"心动小镇","subtitle":"慢节奏生活模拟游戏","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/af/85/79/af8579b8-3157-0a12-70bb-7bfd0d12a9c4/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"心动小镇","whitelistName":"心动小镇","id":"1561903786","position":4,"modulePosition":35,"status":"new","page":"games"}],"KR":[{"mediaMode":"icon","sectionTitle":"요즘 인기 캐주얼 게임","title":"요즘 인기 캐주얼 게임","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/34/8b/e4/348be4c2-b208-594d-8559-b70acf6b40a0/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"心动小镇","whitelistName":"心动小镇","id":"6746151928","position":23,"modulePosition":11,"status":"new","page":"games"}],"SG":[{"mediaMode":"carousel","sectionTitle":"顶部轮播","title":"Heartopia × My Little Pony","subtitle":"A new chapter of friendship is unfolding.","image":"https://is1-ssl.mzstatic.com/image/thumb/QrfgWGUeTm8CHRbvoGOa8A/1180x1180bb.jpg","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/34/8b/e4/348be4c2-b208-594d-8559-b70acf6b40a0/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"Heartopia","whitelistName":"心动小镇","id":"6746151928","position":13,"modulePosition":2,"status":"ongoing","page":"games"},{"mediaMode":"icon","sectionTitle":"Must-Play Games","title":"Heartopia","subtitle":"Dreamy Life in a Cozy Town","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/34/8b/e4/348be4c2-b208-594d-8559-b70acf6b40a0/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"Heartopia","whitelistName":"心动小镇","id":"6746151928","position":6,"modulePosition":4,"status":"ongoing","page":"games"},{"mediaMode":"event","sectionTitle":"Don't Miss These Events","title":"Lost City","subtitle":"Come get the outfits: Off-Road & Trek.","image":"https://is1-ssl.mzstatic.com/image/thumb/Y_SQYsKljiBctNa5RCr08w/1180x1180bb.jpg","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/34/8b/e4/348be4c2-b208-594d-8559-b70acf6b40a0/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"Heartopia","whitelistName":"心动小镇","id":"6746151928","position":7,"modulePosition":7,"status":"ongoing","page":"games"},{"mediaMode":"icon","sectionTitle":"Play With Animals","title":"Heartopia","subtitle":"Dreamy Life in a Cozy Town","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/34/8b/e4/348be4c2-b208-594d-8559-b70acf6b40a0/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"Heartopia","whitelistName":"心动小镇","id":"6746151928","position":9,"modulePosition":9,"status":"ongoing","page":"games"}],"TW":[{"mediaMode":"hero","sectionTitle":"近期焦點遊戲","title":"從這裡開始，發現世界","subtitle":"在《心動小鎮》打造你的慢生活","image":"https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/9a/c7/b1/9ac7b1af-84ef-db06-b0ec-0c8d4cf84de7/51095da7-8a8a-409b-880c-5c173a491590.png/2160x2160bb.jpg","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/34/8b/e4/348be4c2-b208-594d-8559-b70acf6b40a0/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"心動小鎮","whitelistName":"心动小镇","id":"6746151928","position":1,"modulePosition":4,"status":"new","page":"today"}]},"total":9,"newTotal":5,"gamesCount":8,"todayCount":1,"gamesNew":4,"todayNew":1},{"key":"cn:潜水员戴夫","name":"潜水员戴夫","appIds":["6755228041"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/eb/b3/d7/ebb3d7b4-9fd2-01e5-f5d0-6ff0de083976/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"video","sectionTitle":"新游视频速递","title":"潜水员戴夫","subtitle":"别焦虑上岸，先快乐下潜！","image":"https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/74/16/06/74160666-498a-eff9-49dd-dcd630eb1763/bd0d841e-cf54-4671-9dc7-e32e5a2199aa.png/2160x2160bb.jpg","video":"https://apptrailers.itunes.apple.com/itunes-assets/PurpleVideo221/v4/9c/c0/8c/9cc08c75-093a-46fc-1fbd-d276f277c890/P1466746278_default.m3u8","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/eb/b3/d7/ebb3d7b4-9fd2-01e5-f5d0-6ff0de083976/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"潜水员戴夫","whitelistName":"潜水员戴夫","id":"6755228041","position":6,"modulePosition":15,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"付费游戏排行","title":"潜水员戴夫","subtitle":"别焦虑上岸，先快乐下潜！","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/eb/b3/d7/ebb3d7b4-9fd2-01e5-f5d0-6ff0de083976/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"潜水员戴夫","whitelistName":"潜水员戴夫","id":"6755228041","position":1,"modulePosition":16,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"我们喜爱的独立游戏","title":"我们喜爱的独立游戏","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/eb/b3/d7/ebb3d7b4-9fd2-01e5-f5d0-6ff0de083976/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"潜水员戴夫","whitelistName":"潜水员戴夫","id":"6755228041","position":25,"modulePosition":18,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"人气单机游戏","title":"潜水员戴夫","subtitle":"别焦虑上岸，先快乐下潜！","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/eb/b3/d7/ebb3d7b4-9fd2-01e5-f5d0-6ff0de083976/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"潜水员戴夫","whitelistName":"潜水员戴夫","id":"6755228041","position":9,"modulePosition":26,"status":"new","page":"games"},{"mediaMode":"hero","sectionTitle":"越奇怪，越好玩","title":"潜入神秘蓝洞","subtitle":"备受好评的独立游戏登陆移动端","image":"https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/04/1b/3b/041b3b11-6174-fec3-18ef-e5eedf2ff5de/9e9294d1-d153-4f5c-8ea0-3859ac3d8406.png/2160x2160bb.jpg","video":"https://apptrailers.itunes.apple.com/itunes-assets/PurpleVideo221/v4/9d/73/ee/9d73ee1d-8e19-89f8-00e0-2f3a59d64e69/P1248515828_default.m3u8","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/eb/b3/d7/ebb3d7b4-9fd2-01e5-f5d0-6ff0de083976/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"潜水员戴夫","whitelistName":"潜水员戴夫","id":"6755228041","position":1,"modulePosition":4,"status":"new","page":"today"}]},"total":5,"newTotal":5,"gamesCount":4,"todayCount":1,"gamesNew":4,"todayNew":1},{"key":"cn:恶果之地","name":"恶果之地","appIds":["1453808408"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple116/v4/0c/23/e7/0c23e71d-9853-40d0-4273-f6c08cb1369b/AppIcon-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"配合手柄畅享","title":"配合手柄畅享","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple116/v4/0c/23/e7/0c23e71d-9853-40d0-4273-f6c08cb1369b/AppIcon-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","appTitle":"恶果之地","whitelistName":"恶果之地","id":"1453808408","position":24,"modulePosition":29,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"编辑精选回顾","title":"编辑精选回顾","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple116/v4/0c/23/e7/0c23e71d-9853-40d0-4273-f6c08cb1369b/AppIcon-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","appTitle":"恶果之地","whitelistName":"恶果之地","id":"1453808408","position":17,"modulePosition":42,"status":"new","page":"games"}],"KR":[{"mediaMode":"icon","sectionTitle":"컨트롤러로 플레이하세요 🎮","title":"컨트롤러로 플레이하세요 🎮","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple116/v4/0c/23/e7/0c23e71d-9853-40d0-4273-f6c08cb1369b/AppIcon-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","appTitle":"恶果之地","whitelistName":"恶果之地","id":"1453808408","position":26,"modulePosition":34,"status":"new","page":"games"}]},"total":3,"newTotal":3,"gamesCount":3,"todayCount":0,"gamesNew":3,"todayNew":0},{"key":"merge:t3","name":"火力苏打（T3）","appIds":["1576661186","1602814337"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/36/de/70/36de7037-394f-2903-1ed3-7f844103e1d4/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"人气射击游戏","title":"人气射击游戏","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/36/de/70/36de7037-394f-2903-1ed3-7f844103e1d4/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","appTitle":"火力苏打（T3）","whitelistName":"火力苏打（T3）","id":"1576661186","position":23,"modulePosition":23,"status":"new","page":"games"}],"KR":[{"mediaMode":"icon","sectionTitle":"컨트롤러로 플레이하세요 🎮","title":"T3 아레나","subtitle":"5V5 MOBA 슈팅 게임","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ef/57/c8/ef57c8c2-f9b9-a504-4449-bd2d0caac43d/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"T3 아레나","whitelistName":"火力苏打（T3）","id":"1602814337","position":13,"modulePosition":34,"status":"new","page":"games"}],"SG":[{"mediaMode":"icon","sectionTitle":"Compete in Online Arenas","title":"T3 Arena","subtitle":"A 5V5 MOBA Shooter","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ef/57/c8/ef57c8c2-f9b9-a504-4449-bd2d0caac43d/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"T3 Arena","whitelistName":"火力苏打（T3）","id":"1602814337","position":7,"modulePosition":36,"status":"new","page":"games"}]},"total":3,"newTotal":3,"gamesCount":3,"todayCount":0,"gamesNew":3,"todayNew":0},{"key":"cn:人类跌落梦境","name":"人类跌落梦境","appIds":["1458460469"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/bb/6a/77/bb6a77f1-73cc-5cfc-2879-0686e4fef6d8/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"付费游戏排行","title":"人类跌落梦境","subtitle":"智熄操作 互相折磨","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/bb/6a/77/bb6a77f1-73cc-5cfc-2879-0686e4fef6d8/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"人类跌落梦境","whitelistName":"人类跌落梦境","id":"1458460469","position":9,"modulePosition":16,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"人气单机游戏","title":"人气单机游戏","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/bb/6a/77/bb6a77f1-73cc-5cfc-2879-0686e4fef6d8/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"人类跌落梦境","whitelistName":"人类跌落梦境","id":"1458460469","position":21,"modulePosition":26,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"配合手柄畅享","title":"配合手柄畅享","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/bb/6a/77/bb6a77f1-73cc-5cfc-2879-0686e4fef6d8/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"人类跌落梦境","whitelistName":"人类跌落梦境","id":"1458460469","position":20,"modulePosition":29,"status":"new","page":"games"}]},"total":3,"newTotal":3,"gamesCount":3,"todayCount":0,"gamesNew":3,"todayNew":0},{"key":"cn:泰拉瑞亚","name":"泰拉瑞亚","appIds":["1157863540"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/8a/d2/a7/8ad2a7dd-526f-3db4-58a4-e93dc6476ca5/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"付费游戏排行","title":"泰拉瑞亚","subtitle":"1.4.5大“石”所趋双联动版本","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/8a/d2/a7/8ad2a7dd-526f-3db4-58a4-e93dc6476ca5/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"泰拉瑞亚","whitelistName":"泰拉瑞亚","id":"1157863540","position":2,"modulePosition":16,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"我们喜爱的独立游戏","title":"我们喜爱的独立游戏","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/8a/d2/a7/8ad2a7dd-526f-3db4-58a4-e93dc6476ca5/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"泰拉瑞亚","whitelistName":"泰拉瑞亚","id":"1157863540","position":30,"modulePosition":18,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"人气单机游戏","title":"泰拉瑞亚","subtitle":"1.4.5大“石”所趋双联动版本","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/8a/d2/a7/8ad2a7dd-526f-3db4-58a4-e93dc6476ca5/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"泰拉瑞亚","whitelistName":"泰拉瑞亚","id":"1157863540","position":12,"modulePosition":26,"status":"new","page":"games"}]},"total":3,"newTotal":3,"gamesCount":3,"todayCount":0,"gamesNew":3,"todayNew":0},{"key":"cn:香肠派对","name":"香肠派对","appIds":["1326730621","1563750315"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/95/55/32/9555328f-ee0a-1af2-d8f4-34ae0137f275/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"搜索飙升 Top 30","title":"香肠派对","subtitle":"SS28赛季：颤抖吧！僵尸","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/95/55/32/9555328f-ee0a-1af2-d8f4-34ae0137f275/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"香肠派对","whitelistName":"香肠派对","id":"1326730621","position":11,"modulePosition":9,"status":"ongoing","page":"games"},{"mediaMode":"icon","sectionTitle":"来一场线上游戏派对 🥳","title":"香肠派对","subtitle":"SS28赛季：颤抖吧！僵尸","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/95/55/32/9555328f-ee0a-1af2-d8f4-34ae0137f275/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"香肠派对","whitelistName":"香肠派对","id":"1326730621","position":12,"modulePosition":22,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"人气射击游戏","title":"香肠派对","subtitle":"SS28赛季：颤抖吧！僵尸","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/95/55/32/9555328f-ee0a-1af2-d8f4-34ae0137f275/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"香肠派对","whitelistName":"香肠派对","id":"1326730621","position":6,"modulePosition":23,"status":"new","page":"games"}]},"total":3,"newTotal":2,"gamesCount":3,"todayCount":0,"gamesNew":2,"todayNew":0},{"key":"cn:艾希icey","name":"艾希 - ICEY","appIds":["1271620263"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple125/v4/42/e4/0b/42e40bed-ba27-1450-9463-da43e44010d3/AppIcon-1x_U007emarketing-0-9-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"配合手柄畅享","title":"艾希 - ICEY","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple125/v4/42/e4/0b/42e40bed-ba27-1450-9463-da43e44010d3/AppIcon-1x_U007emarketing-0-9-85-220.png/512x512bb.jpg","appTitle":"艾希 - ICEY","whitelistName":"艾希 - ICEY","id":"1271620263","position":13,"modulePosition":29,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"视听盛宴","title":"视听盛宴","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple125/v4/42/e4/0b/42e40bed-ba27-1450-9463-da43e44010d3/AppIcon-1x_U007emarketing-0-9-85-220.png/512x512bb.jpg","appTitle":"艾希 - ICEY","whitelistName":"艾希 - ICEY","id":"1271620263","position":23,"modulePosition":32,"status":"new","page":"games"}]},"total":2,"newTotal":2,"gamesCount":2,"todayCount":0,"gamesNew":2,"todayNew":0},{"key":"cn:传说法师","name":"传说法师","appIds":["1635913906"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/eb/a8/9a/eba89a52-5a81-5566-a6a3-65f316dd3100/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"我们喜爱的独立游戏","title":"传说法师","subtitle":"泰拉瑞亚联动限时开启","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/eb/a8/9a/eba89a52-5a81-5566-a6a3-65f316dd3100/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","appTitle":"传说法师","whitelistName":"传说法师","id":"1635913906","position":8,"modulePosition":18,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"免费试玩 付费解锁","title":"免费试玩 付费解锁","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/eb/a8/9a/eba89a52-5a81-5566-a6a3-65f316dd3100/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","appTitle":"传说法师","whitelistName":"传说法师","id":"1635913906","position":25,"modulePosition":21,"status":"new","page":"games"}]},"total":2,"newTotal":2,"gamesCount":2,"todayCount":0,"gamesNew":2,"todayNew":0},{"key":"cn:气球塔防6超人气塔防手游","name":"气球塔防6-超人气塔防手游","appIds":["6467381694"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/3c/3d/79/3c3d7949-9a89-a258-fee2-1bbbddf1af8e/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"免费试玩 付费解锁","title":"免费试玩 付费解锁","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/3c/3d/79/3c3d7949-9a89-a258-fee2-1bbbddf1af8e/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"气球塔防6-超人气塔防手游","whitelistName":"气球塔防6-超人气塔防手游","id":"6467381694","position":27,"modulePosition":21,"status":"new","page":"games"},{"mediaMode":"icon","sectionTitle":"人气塔防游戏","title":"气球塔防6-超人气塔防手游","subtitle":"全球超2000万次下载，赶快加入这场战斗","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/3c/3d/79/3c3d7949-9a89-a258-fee2-1bbbddf1af8e/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"气球塔防6-超人气塔防手游","whitelistName":"气球塔防6-超人气塔防手游","id":"6467381694","position":12,"modulePosition":34,"status":"new","page":"games"}]},"total":2,"newTotal":2,"gamesCount":2,"todayCount":0,"gamesNew":2,"todayNew":0},{"key":"cn:部落与弯刀","name":"部落与弯刀","appIds":["1614200925"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5d/6b/eb/5d6beb98-d641-9280-e308-4983a7f5caeb/AppIcon-1x_U007emarketing-0-8-0-85-220-0.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"人气单机游戏","title":"人气单机游戏","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5d/6b/eb/5d6beb98-d641-9280-e308-4983a7f5caeb/AppIcon-1x_U007emarketing-0-8-0-85-220-0.png/512x512bb.jpg","appTitle":"部落与弯刀","whitelistName":"部落与弯刀","id":"1614200925","position":32,"modulePosition":26,"status":"new","page":"games"},{"mediaMode":"hero","sectionTitle":"我们喜爱的独立游戏","title":"当你踏上大漠","subtitle":"大漠魔幻开放世界","image":"https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/99/dd/93/99dd930b-a6a9-72f9-daf3-2c9c90260b9b/eedebf25-63c3-46a0-88e6-47d66ee0ba70.png/2160x2160bb.jpg","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5d/6b/eb/5d6beb98-d641-9280-e308-4983a7f5caeb/AppIcon-1x_U007emarketing-0-8-0-85-220-0.png/512x512bb.jpg","appTitle":"部落与弯刀","whitelistName":"部落与弯刀","id":"1614200925","position":2,"modulePosition":6,"status":"ongoing","page":"today"}]},"total":2,"newTotal":1,"gamesCount":1,"todayCount":1,"gamesNew":1,"todayNew":0},{"key":"cn:出发吧麦芬","name":"出发吧麦芬","appIds":["6503232968","1638926230","6446155179","6503228738","6503242421"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/bb/70/49/bb7049bd-9532-e2ee-88e2-3514ea484487/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"carousel","sectionTitle":"顶部轮播","title":"瞩目新游戏","subtitle":"近期佳游合集 即刻下载畅玩","image":"https://is1-ssl.mzstatic.com/image/thumb/Features112/v4/29/3b/13/293b13e1-ddd4-438f-2bfa-0fb455212f5f/63b82aec-a986-47fb-aa7d-a9e0ee10c089.png/2160x2160bb.jpg","video":"https://apptrailers.itunes.apple.com/itunes-assets/PurpleVideo126/v4/a5/59/83/a5598347-5b0e-c6ac-3079-1055902ff8e2/P665956288_default.m3u8","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/bb/70/49/bb7049bd-9532-e2ee-88e2-3514ea484487/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"出发吧麦芬","whitelistName":"出发吧麦芬","id":"1638926230","position":12,"modulePosition":2,"status":"ongoing","page":"games"}],"SG":[{"mediaMode":"icon","sectionTitle":"Now Trending","title":"Go Go Muffin","subtitle":"Cozy Fantasy MMO On The Go","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/05/96/81/0596819a-1bec-688f-b5fc-f63a27e09517/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"Go Go Muffin","whitelistName":"出发吧麦芬","id":"6503228738","position":1,"modulePosition":19,"status":"new","page":"games"}]},"total":2,"newTotal":1,"gamesCount":2,"todayCount":0,"gamesNew":1,"todayNew":0},{"key":"cn:大侠立志传","name":"大侠立志传","appIds":["6502489827"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/33/c8/8c/33c88c5c-324e-09eb-40c9-1fe3da98d636/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"人气单机游戏","title":"人气单机游戏","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/33/c8/8c/33c88c5c-324e-09eb-40c9-1fe3da98d636/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"大侠立志传","whitelistName":"大侠立志传","id":"6502489827","position":23,"modulePosition":26,"status":"new","page":"games"}]},"total":1,"newTotal":1,"gamesCount":1,"todayCount":0,"gamesNew":1,"todayNew":0},{"key":"cn:浮岛冒险","name":"浮岛冒险","appIds":["6499512726"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/91/10/14/911014b6-695a-810d-730b-57294d8f6803/AppIcon-0-0-1x_U007emarketing-0-8-0-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"我们喜爱的独立游戏","title":"浮岛冒险","subtitle":"根本停不下来的“打工”模拟器","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/91/10/14/911014b6-695a-810d-730b-57294d8f6803/AppIcon-0-0-1x_U007emarketing-0-8-0-0-85-220.png/512x512bb.jpg","appTitle":"浮岛冒险","whitelistName":"浮岛冒险","id":"6499512726","position":12,"modulePosition":18,"status":"new","page":"games"}]},"total":1,"newTotal":1,"gamesCount":1,"todayCount":0,"gamesNew":1,"todayNew":0},{"key":"cn:海姆达尔heimdallr","name":"海姆达尔 Heimdallr","appIds":["1211626812"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple126/v4/e4/7b/c4/e47bc47b-802a-0281-ad2f-68a618b39745/AppIcon-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"我们喜爱的独立游戏","title":"我们喜爱的独立游戏","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple126/v4/e4/7b/c4/e47bc47b-802a-0281-ad2f-68a618b39745/AppIcon-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","appTitle":"海姆达尔 Heimdallr","whitelistName":"海姆达尔 Heimdallr","id":"1211626812","position":31,"modulePosition":18,"status":"new","page":"games"}]},"total":1,"newTotal":1,"gamesCount":1,"todayCount":0,"gamesNew":1,"todayNew":0},{"key":"cn:火山的女儿再度重逢","name":"火山的女儿：再度重逢","appIds":["6751309563"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/22/de/40/22de4007-4aa3-c86b-79eb-a8fbd828b395/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"我们喜爱的独立游戏","title":"我们喜爱的独立游戏","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/22/de/40/22de4007-4aa3-c86b-79eb-a8fbd828b395/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"火山的女儿：再度重逢","whitelistName":"火山的女儿：再度重逢","id":"6751309563","position":27,"modulePosition":18,"status":"new","page":"games"}]},"total":1,"newTotal":1,"gamesCount":1,"todayCount":0,"gamesNew":1,"todayNew":0},{"key":"cn:派对之星","name":"派对之星","appIds":["1579850203","1579850555"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/c6/8b/a8/c68ba8b6-6db1-6bc4-fdad-548bbb2a83d3/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"配合手柄畅享","title":"派对之星","subtitle":"在战斗的舞台上，闪光吧！","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/c6/8b/a8/c68ba8b6-6db1-6bc4-fdad-548bbb2a83d3/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","appTitle":"派对之星","whitelistName":"派对之星","id":"1579850203","position":3,"modulePosition":29,"status":"new","page":"games"}]},"total":1,"newTotal":1,"gamesCount":1,"todayCount":0,"gamesNew":1,"todayNew":0},{"key":"cn:双子gemini","name":"双子 Gemini","appIds":["1159266744"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple115/v4/d4/4b/36/d44b36e0-485f-1806-ea9e-f48787bb549f/AppIcon-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"编辑精选回顾","title":"编辑精选回顾","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple115/v4/d4/4b/36/d44b36e0-485f-1806-ea9e-f48787bb549f/AppIcon-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg","appTitle":"双子 Gemini","whitelistName":"双子 Gemini","id":"1159266744","position":22,"modulePosition":42,"status":"new","page":"games"}]},"total":1,"newTotal":1,"gamesCount":1,"todayCount":0,"gamesNew":1,"todayNew":0},{"key":"cn:寻找天堂","name":"寻找天堂","appIds":["1454750038"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/dc/09/5d/dc095d5e-6d6b-10f4-0dbd-33292c8949bb/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"我们喜爱的独立游戏","title":"我们喜爱的独立游戏","subtitle":"","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/dc/09/5d/dc095d5e-6d6b-10f4-0dbd-33292c8949bb/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg","appTitle":"寻找天堂","whitelistName":"寻找天堂","id":"1454750038","position":32,"modulePosition":18,"status":"new","page":"games"}]},"total":1,"newTotal":1,"gamesCount":1,"todayCount":0,"gamesNew":1,"todayNew":0},{"key":"cn:韵律源点","name":"韵律源点","appIds":["6758203659"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/84/4e/54/844e54d4-27c3-b49b-036a-ab0b8af254ae/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg","countries":{"CN":[{"mediaMode":"icon","sectionTitle":"热门新游 Top 30","title":"韵律源点","subtitle":"立体节奏音乐游戏","image":"","video":"","appIcon":"https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/84/4e/54/844e54d4-27c3-b49b-036a-ab0b8af254ae/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg","appTitle":"韵律源点","whitelistName":"韵律源点","id":"6758203659","position":6,"modulePosition":14,"status":"ongoing","page":"games"}]},"total":1,"newTotal":0,"gamesCount":1,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:碧蓝航线","name":"碧蓝航线","appIds":["1295507243"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:不休的乌拉拉","name":"不休的乌拉拉","appIds":["1464502983","1473544990"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:嘎嘎奇兵蛋力來勝","name":"嘎嘎奇兵：蛋力來勝","appIds":["6758334085"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:横扫千军怀旧服","name":"横扫千军怀旧服","appIds":["6751790875"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:画中世界","name":"画中世界","appIds":["6446614518"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:火炬之光无限","name":"火炬之光：无限","appIds":["1593130084","1528917194"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:进化之地2","name":"进化之地2","appIds":["1610678618"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:蓝色协议星之共鸣","name":"蓝色协议：星之共鸣","appIds":["6748013182"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:铃兰之剑","name":"铃兰之剑","appIds":["1670576799","6461049770","6451019582"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:铃兰之剑为这和平的世界","name":"铃兰之剑：为这和平的世界","appIds":["6449702556"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:另一个伊甸超越时空的猫","name":"另一个伊甸超越时空的猫","appIds":["1435446586"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:笼中窥梦","name":"笼中窥梦","appIds":["1584313012"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:露西她所期望的一切","name":"露西她所期望的一切","appIds":["1550062096"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:洛伊的移动要塞","name":"洛伊的移动要塞","appIds":["6476490214"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:冒险公社","name":"冒险公社","appIds":["1512566562"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:明日之后","name":"明日之后","appIds":["1445639588","1460652305"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:去月球tothemoon","name":"去月球-To the Moon","appIds":["1159700098"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:全面憨憨战争模拟器","name":"全面憨憨战争模拟器","appIds":["6443786927"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:少年的人间奇遇","name":"少年的人间奇遇","appIds":["1498582245"],"icon":"https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/c1/ee/5b/c1ee5b50-e334-6c44-95a0-d710e48c157a/AppIcon-1x_U007emarketing-0-10-0-85-220-0.png/512x512bb.jpg","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:少女前线","name":"少女前线","appIds":["1234148531"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:神仙道高清重制版","name":"神仙道 高清重制版","appIds":["1066751995"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:神仙道小助手","name":"神仙道小助手","appIds":["1603751166"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:手机帝国","name":"手机帝国","appIds":["1380582804"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:挺进地牢","name":"挺进地牢","appIds":["6444396120"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:骰子元素师","name":"骰子元素师","appIds":["1548443728"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:无尽旅图","name":"无尽旅图","appIds":["1670078436"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:仙境传说ro天天打波利","name":"仙境传说RO：天天打波利","appIds":["1070092192"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:星痕共鸣","name":"星痕共鸣","appIds":["6737753806"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:星落","name":"星落","appIds":["6446981035","6737179424"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:旋转音律rotaeno","name":"旋转音律 Rotaeno","appIds":["6466390901"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:伊瑟","name":"伊瑟","appIds":["6670430491","6746141921","6737684676"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:竹马胭脂铺","name":"竹马胭脂铺","appIds":["6472240184"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:girlsfrontline2","name":"GIRLS' FRONTLINE 2","appIds":["6499011827"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:metalslugawakening","name":"Metal Slug: Awakening","appIds":["6475638448"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:pixelheroesemondsaga","name":"Pixel Heroes: Emond Saga","appIds":["6502582421"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:pixelheroestalesofemond","name":"Pixel Heroes: Tales of Emond","appIds":["6471216996"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:reverse1999","name":"Reverse: 1999","appIds":["6449023119"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0},{"key":"cn:settlementsurvival","name":"Settlement Survival","appIds":["1623596533"],"icon":"","countries":{},"total":0,"newTotal":0,"gamesCount":0,"todayCount":0,"gamesNew":0,"todayNew":0}],"whitelistedCount":20};
+const STATIC_MODE = true;
+const STATIC_DATA_URL = "/data.json?v=1796634025204";
+let currentGame = null;
+let currentCountry = "CN";
+let overviewData = null;
+let staticData = null;
+
+function el(id) { return document.getElementById(id); }
+const DISPLAY_GAME_NAME_OVERRIDES = {
+  "火山的女儿：再度重逢": "火山的女儿",
+  "气球塔防6-超人气塔防手游": "气球塔防6",
+};
+function displayGameName(value) {
+  const text = String(value || "");
+  return DISPLAY_GAME_NAME_OVERRIDES[text] || text;
+}
+function escapeHtml(text) {
+  return String(text ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+// 封面块：有实际大图就优先展示大图，没有大图才退回 App 图标。
+function coverBlock(it, rankHtml) {
+  if (it.video) {
+    return '<div class="cover-wrap">' + (rankHtml || "")
+      + '<video class="cover" controls playsinline preload="metadata"' + (it.image ? ' poster="' + escapeHtml(it.image) + '"' : '') + '>'
+      + '<source src="' + escapeHtml(it.video) + '"></video></div>';
+  }
+  if (it.image) {
+    return '<div class="cover-wrap">' + (rankHtml || "") + '<img class="cover" loading="lazy" src="' + escapeHtml(it.image) + '" alt="" onerror="this.remove()"></div>';
+  }
+  const label = displayGameName(it.appTitle || it.whitelistName || it.title || it.sectionTitle || "");
+  return '<div class="cover-wrap icon-cover">' + (rankHtml || "")
+    + (it.appIcon ? '<img class="big-icon" loading="lazy" src="' + it.appIcon + '" alt="" onerror="this.remove()">' : '<div class="icon-ph" style="width:84px;height:84px;border-radius:20px;font-size:30px;">' + escapeHtml(label[0] || "?") + '</div>')
+    + '<div class="icon-label">' + escapeHtml(label) + '</div>'
+    + '</div>';
+}
+function skeletonGames(n) {
+  let html = '<div class="skel-grid">';
+  for (let i = 0; i < (n || 12); i++) html += '<div class="skel"></div>';
+  return html + '</div>';
+}
+
+// ---------- 视图切换 ----------
+function showView(view) {
+  el("gamesView").style.display = view === "games" ? "" : "none";
+  el("detailView").style.display = view === "detail" ? "" : "none";
+  el("historyView").style.display = view === "history" ? "" : "none";
+  el("viewGames").classList.toggle("active", view === "games" || view === "detail");
+  el("viewHistory").classList.toggle("active", view === "history");
+  el("tagline").textContent = view === "history" ? "历史上榜记录 · 可以按周翻阅"
+    : "心动游戏 · App Store 推荐展位监控";
+}
+
+el("viewGames").onclick = () => { showView(currentGame ? "detail" : "games"); if (!overviewData) loadOverview(false); };
+el("viewHistory").onclick = () => { showView("history"); renderHistoryGames(); if (historyGame) loadHistoryPage(historyGame.key); };
+el("homeBtn").onclick = () => { currentGame = null; showView("games"); };
+el("backBtn").onclick = () => { currentGame = null; showView("games"); };
+
+// ---------- 游戏列表 ----------
+async function loadOverview(force) {
+  el("gamesWrap").innerHTML = skeletonGames();
+  el("meta").textContent = "加载中…";
+  try {
+    if (STATIC_MODE) {
+      const response = await fetch(STATIC_DATA_URL, { cache: "no-store" });
+      staticData = await response.json();
+      overviewData = staticData.overview || staticData;
+    } else {
+      // 页面只读取已保存的数据，不触发采集（采集由 /api/collect 独立进行）
+      const response = await fetch("/api/overview" + (force ? "?force=1" : ""));
+      overviewData = await response.json();
+    }
+  } catch (e) {
+    overviewData = { at: Date.now(), games: [], error: String(e) };
+  }
+  renderGames();
+}
+
+function currentGameList() {
+  const keyword = el("search").value.trim().toLowerCase();
+  return (overviewData?.games || [])
+    .filter((g) => g.newTotal > 0)
+    .filter((g) => !keyword || [g.name, ...g.appIds].join(" ").toLowerCase().includes(keyword));
+}
+
+function renderGames() {
+  const keyword = el("search").value.trim().toLowerCase();
+  const wrap = el("gamesWrap");
+  if (overviewData?.error) {
+    wrap.innerHTML = '<div class="error">采集失败：' + escapeHtml(overviewData.error) + '</div>';
+    el("dot").classList.add("err");
+    el("meta").textContent = "更新失败";
+    return;
+  }
+  el("dot").classList.remove("err");
+  const games = currentGameList();
+  const featuredTotal = (overviewData?.games || []).filter((g) => g.total > 0).length;
+  void featuredTotal;
+  if (!games.length) {
+    wrap.innerHTML = '<div class="empty">' + (keyword ? "没有匹配「" + escapeHtml(keyword) + "」的游戏" : "暂无数据") + '</div>';
+    el("meta").textContent = "共 0 个游戏";
+    return;
+  }
+  const newGames = games.filter((g) => g.newTotal > 0);
+  el("meta").textContent = "本周有新增展位的游戏：" + newGames.length + " 个"
+    + " · 更新于 " + new Date(overviewData.at).toLocaleString();
+  wrap.innerHTML = '<div class="games-grid">' + games.map((g) => {
+    const hits = Object.keys(g.countries || {});
+    const isNew = g.newTotal > 0;
+    return '<div class="game-card' + (isNew ? " featured" : " zero") + '" data-key="' + escapeHtml(g.key) + '">'
+      + '<div class="game-top">'
+      + (g.icon ? '<img class="icon" loading="lazy" src="' + g.icon + '" alt="" onerror="this.remove()">' : '<div class="icon-ph">' + escapeHtml((displayGameName(g.name) || "?")[0]) + '</div>')
+      + '<div><div class="name game-name">' + escapeHtml(displayGameName(g.name)) + '</div>'
+      + '<div class="hit-count">'
+            + (g.total === 0
+        ? '<b>0</b> 个展位 · 本周未上榜'
+        : '共采集到 <b>' + g.total + '</b> 个' + (g.newTotal ? '<br>新增 <b>' + g.newTotal + '</b> 个' : ''))
+      + '</div></div></div>'
+      + (hits.length ? '<div class="flag-row">' + hits.map((c) => '<span class="flag">' + c + '</span>').join("") + '</div>' : '<div class="flag-row"><span class="flag">暂未上榜</span></div>')
+      + '</div>';
+  }).join("") + '</div>';
+  wrap.querySelectorAll(".game-card").forEach((card) => {
+    card.onclick = () => openGame(card.dataset.key);
+  });
+}
+
+// ---------- 游戏详情 ----------
+function openGame(key) {
+  currentGame = (overviewData?.games || []).find((g) => g.key === key);
+  if (!currentGame) return;
+  currentCountry = "ALL";
+  showView("detail");
+  const hits = Object.keys(currentGame.countries || {});
+  const hitCountries = COUNTRIES
+    .filter((country) => (currentGame.countries[country.code] || []).length > 0)
+    .sort((a, b) => {
+      const countDiff = (currentGame.countries[b.code] || []).length - (currentGame.countries[a.code] || []).length;
+      if (countDiff) return countDiff;
+      if (a.code === "CN") return -1;
+      if (b.code === "CN") return 1;
+      return a.localName.localeCompare(b.localName);
+    });
+  el("detailHead").innerHTML =
+    (currentGame.icon ? '<img class="icon" src="' + currentGame.icon + '" alt="" onerror="this.remove()">' : '<div class="icon-ph">' + escapeHtml((displayGameName(currentGame.name) || "?")[0]) + '</div>')
+    + '<div><h2>' + escapeHtml(displayGameName(currentGame.name)) + '</h2><div class="sub">App ID: ' + currentGame.appIds.join(" / ") + '</div></div>';
+  el("hitBanner").innerHTML = currentGame.total > 0
+    ? 'Games 页 ' + currentGame.gamesCount + ' 个展位' + (currentGame.gamesNew ? '，本周新增 ' + currentGame.gamesNew : '') + '；Today 页 ' + currentGame.todayCount + ' 个展位' + (currentGame.todayNew ? '，本周新增 ' + currentGame.todayNew : '') + '。覆盖 <b>' + hits.length + ' / 18</b> 个国家 / 地区'
+    : '当前 18 个国家 / 地区暂无推荐位';
+  el("countryChips").innerHTML = '<button class="cc hit' + (currentCountry === "ALL" ? " active" : "") + '" data-code="ALL">全部国家<span class="n">' + currentGame.total + '</span></button>'
+    + hitCountries.map((c) => {
+      const n = (currentGame.countries[c.code] || []).length;
+      return '<button class="cc hit' + (c.code === currentCountry ? " active" : "") + '" data-code="' + c.code + '">' + c.localName + '<span class="n">' + n + '</span></button>';
+    }).join("");
+  el("countryChips").querySelectorAll(".cc").forEach((btn) => {
+    btn.onclick = () => {
+      if (btn.dataset.code === currentCountry) return; // 重复点击不刷新
+      currentCountry = btn.dataset.code;
+      el("countryChips").querySelectorAll(".cc").forEach((b) => b.classList.toggle("active", b.dataset.code === currentCountry));
+      renderGameCountry();
+    };
+  });
+  renderGameCountry();
+  historyGame = currentGame;
+}
+
+// ---------- 游戏详情本周展位 ----------
+function placementDisplayOrder(a, b) {
+  const pageRank = (a?.page === "today" ? 0 : 1) - (b?.page === "today" ? 0 : 1);
+  if (pageRank) return pageRank;
+  const mediaRank = (a?.mediaMode === "icon" ? 1 : 0) - (b?.mediaMode === "icon" ? 1 : 0);
+  if (mediaRank) return mediaRank;
+  return (a?.modulePosition || 0) - (b?.modulePosition || 0) || (a?.position || 0) - (b?.position || 0);
+}
+
+async function renderGameCountry() {
+  const wrap = el("detailCards");
+  wrap.innerHTML = '<div class="empty">加载展位数据…</div>';
+  let items = [];
+  if (currentCountry === "ALL") {
+    items = [];
+    for (const [code, list] of Object.entries(currentGame?.countries || {})) {
+      for (const it of list) items.push({ ...it, _country: code });
+    }
+    items.sort(placementDisplayOrder);
+  } else {
+    try {
+      const data = STATIC_MODE
+        ? ((staticData?.placements || {})[currentCountry] || { items: [] })
+        : await (await fetch("/api/placements?country=" + currentCountry)).json();
+      const ids = new Set((currentGame?.appIds || []).map(String));
+      items = (data.items || []).filter((it) => ids.has(String(it.id))).map((it) => ({ ...it, _country: currentCountry }));
+    } catch (e) {
+      wrap.innerHTML = '<div class="error">加载失败：' + escapeHtml(String(e)) + '</div>';
+      return;
+    }
+  }
+  if (!items.length) {
+    wrap.innerHTML = '<div class="empty">' + (currentCountry === "ALL" ? "本周 18 个国家 / 地区均无该游戏的展位" : currentCountry + " 区当前没有该游戏的展位") + '</div>';
+    return;
+  }
+  // 与上榜历史一致的格式：国家小标题 + 大卡片
+  const countryGroups = new Map();
+  for (const it of items) {
+    const code = it._country || currentCountry;
+    if (!countryGroups.has(code)) countryGroups.set(code, []);
+    countryGroups.get(code).push(it);
+  }
+  // 排序：命中数量多的国家在前，同数量时中国大陆优先。
+  const groupKeys = [...countryGroups.keys()].sort((a, b) => {
+    const countDiff = countryGroups.get(b).length - countryGroups.get(a).length;
+    if (countDiff) return countDiff;
+    if (a === "CN") return -1;
+    if (b === "CN") return 1;
+    return a.localeCompare(b);
+  });
+  let html = "";
+  for (const code of groupKeys) {
+    const list = countryGroups.get(code);
+    const localName = (COUNTRIES.find((c) => c.code === code) || {}).localName || code;
+    const newCount = list.filter((it) => it.status === "new" || it.status === "return").length;
+    html += '<div style="margin:22px 0 4px;font-size:13px;color:var(--muted);font-weight:600;">'
+      + escapeHtml(localName) + '　' + list.length + ' 个展位（新 ' + newCount + '）</div>'
+      + '<div class="cards">';
+    list.sort(placementDisplayOrder);
+    for (const it of list) {
+      const pageLabel = it.page === "today" ? "Today" : "Games";
+      html += '<div class="card"' + (it.status === "ongoing" ? ' style="opacity:.72;"' : '') + '>'
+        + coverBlock(it, '<span class="rank ' + (it.page === "today" ? "today" : "games") + '">' + pageLabel + ' #' + (it.position || "") + '</span>')
+        + '<div class="body"><div class="txt"><div class="title">' + escapeHtml(it.sectionTitle || it.title || "") + '</div>'
+        + '<div class="sub">' + escapeHtml(it.subtitle || it.sectionSubtitle || "") + '</div>'
+        + (it.status === "new" ? '<span class="badge" style="background:rgba(22,163,74,.1);color:var(--ok);border-color:rgba(22,163,74,.25);">✦ 本周新上榜</span>' : it.status === "return" ? '<span class="badge" style="background:rgba(61,110,247,.1);color:var(--accent);">↻ 回归</span>' : '<span class="badge" style="background:var(--panel-soft);color:var(--muted);">持续（上周已上榜）</span>')
+        + '</div></div></div>';
+    }
+    html += '</div>';
+  }
+  wrap.innerHTML = html;
+}
+
+// ---------- 上榜历史独立页 ----------
+let historyGame = null;
+let historyData = null;
+
+function renderHistoryGames() {
+  const keyword = (el("histSearch")?.value || "").trim().toLowerCase();
+  const games = (overviewData?.games || []).filter((g) => g.total > 0)
+    .filter((g) => !keyword || [g.name, ...g.appIds].join(" ").toLowerCase().includes(keyword));
+  el("histGames").innerHTML = games.length
+    ? games.map((g) =>
+      '<div class="game-card' + (historyGame?.key === g.key ? " featured" : "") + '" data-key="' + escapeHtml(g.key) + '" style="padding:10px 12px;">'
+      + '<div class="game-top">'
+      + (g.icon ? '<img class="icon" loading="lazy" src="' + g.icon + '" alt="" onerror="this.remove()">' : '<div class="icon-ph">' + escapeHtml((displayGameName(g.name) || "?")[0]) + '</div>')
+      + '<div class="name game-name">' + escapeHtml(displayGameName(g.name)) + '</div></div></div>'
+    ).join("")
+    : '<div class="empty">还没有心动游戏上榜（等首次采集完成）</div>';
+  el("histGames").querySelectorAll(".game-card").forEach((card) => {
+    card.onclick = () => { historyGame = games.find((g) => g.key === card.dataset.key); renderHistoryGames(); loadHistoryPage(historyGame.key); };
+  });
+}
+
+el("histSearch").addEventListener("input", renderHistoryGames);
+
+async function loadHistoryPage(key) {
+  const wrap = el("histTimeline");
+  wrap.innerHTML = '<div class="empty">加载历史…</div>';
+  try {
+    if (STATIC_MODE) {
+      historyData = (staticData?.historyPages || {})[key] || { key, name: historyGame?.name || "", batches: [], totalBatches: 0 };
+    } else {
+      const response = await fetch("/api/history-page?key=" + encodeURIComponent(key));
+      historyData = await response.json();
+    }
+  } catch (e) {
+    historyData = { error: String(e), batches: [] };
+  }
+  renderHistoryTimeline();
+}
+
+function renderHistoryCards(batch) {
+  let html = "";
+  const countryGroups = new Map(); // country -> [{item, position}]
+  for (const it of batch.items) {
+    for (const c of it.countries) {
+      if (!countryGroups.has(c.country)) countryGroups.set(c.country, []);
+      countryGroups.get(c.country).push({ item: it, position: c.position });
+    }
+  }
+  const codes = [...countryGroups.keys()].sort((a, b) => (a === "CN" ? -1 : b === "CN" ? 1 : a.localeCompare(b)));
+  for (const code of codes) {
+    const list = countryGroups.get(code);
+    const localName = (COUNTRIES.find((c) => c.code === code) || {}).localName || code;
+    const newCount = list.filter((e) => e.item.historyStatus === "new").length;
+    list.sort((a, b) => placementDisplayOrder(a.item, b.item));
+    html += '<div style="margin:22px 0 4px;font-size:13px;color:var(--muted);font-weight:600;">'
+      + escapeHtml(localName) + '　' + list.length + ' 个展位' + (newCount ? '（新 ' + newCount + '）' : '（与上次相同）') + '</div>'
+      + '<div class="cards">';
+    for (const { item: it, position } of list) {
+      html += '<div class="card"' + (it.historyStatus === "ongoing" ? ' style="opacity:.72;"' : '') + '>'
+        + coverBlock(it, '<span class="rank ' + (it.page === "today" ? "today" : "games") + '">' + (it.page === "today" ? "Today" : "Games") + ' #' + (position || "") + '</span>')
+        + '<div class="body"><div class="txt"><div class="title">' + escapeHtml(it.sectionTitle || it.title || "") + '</div>'
+        + '<div class="sub">' + escapeHtml(it.subtitle || it.sectionSubtitle || "") + '</div>'
+        + (it.historyStatus === "new" ? '<span class="badge" style="background:rgba(22,163,74,.1);color:var(--ok);border-color:rgba(22,163,74,.25);">✦ 本次新出现</span>' : '<span class="badge" style="background:var(--panel-soft);color:var(--muted);">上次已有</span>')
+        + '</div></div></div>';
+    }
+    html += '</div>';
+  }
+  return html;
+}
+
+function weekNumberLabel(weekStart) {
+  const d = new Date(weekStart + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 3);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+  return "第 " + weekNo + " 周";
+}
+
+function weekRangeLabel(weekStart) {
+  const start = new Date(weekStart + "T00:00:00Z");
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 6);
+  const fmt = (d) => (d.getUTCMonth() + 1) + "-" + d.getUTCDate();
+  return weekStart.slice(5) + " ~ " + fmt(end);
+}
+
+function imageAssetOf(url) {
+  const text = String(url || "");
+  const marker = "image/thumb/";
+  const start = text.indexOf(marker);
+  if (start === -1) return text;
+  const rest = text.slice(start + marker.length);
+  const slash = rest.indexOf("/");
+  return slash === -1 ? rest : rest.slice(0, slash);
+}
+
+function placementKeyOf(item) {
+  const cleanKey = (value) => String(value || "").replace(/s+/g, " ").trim().toLowerCase();
+  return [
+    cleanKey(item.page),
+    cleanKey(item.sectionTitle),
+    cleanKey(item.appTitle || item.whitelistName || item.id),
+    cleanKey(item.title),
+  ].join("");
+}
+
+function isoWeekStart(dateStr) {
+  const d = new Date(dateStr + "T00:00:00Z");
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() - (day - 1));
+  return d.toISOString().slice(0, 10);
+}
+
+function localTodayStr() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+function groupBatchesByWeek(batchesLatestFirst = []) {
+  const ascending = [...batchesLatestFirst].reverse();
+  const weeks = [];
+  for (const batch of ascending) {
+    if (!batch.date) continue;
+    const weekStart = isoWeekStart(batch.date);
+    let group = weeks.find((w) => w.weekStart === weekStart);
+    if (!group) {
+      group = { weekStart, entries: new Map(), captures: [] };
+      weeks.push(group);
+    }
+    if (!group.captures.includes(batch.date)) group.captures.push(batch.date);
+    for (const item of batch.items || []) {
+      const key = placementKeyOf(item);
+      const existing = group.entries.get(key);
+      if (existing) {
+        for (const c of item.countries || []) {
+          const current = existing.countries.get(c.country);
+          if (!current || Number(c.position || 0) > Number(current.position || 0)) {
+            existing.countries.set(c.country, { country: c.country, position: c.position || 0 });
+          }
+        }
+      } else {
+        group.entries.set(key, {
+          item,
+          countries: new Map((item.countries || []).map((c) => [c.country, { country: c.country, position: c.position || 0 }])),
+        });
+      }
+    }
+  }
+  return weeks.map((week, index) => {
+    const prev = weeks[index - 1] || null;
+    const items = [...week.entries.values()].map(({ item, countries }) => ({
+      ...item,
+      historyStatus: prev && prev.entries.has(placementKeyOf(item)) ? "ongoing" : "new",
+      countries: [...countries.values()].sort((a, b) => (a.country === "CN" ? -1 : b.country === "CN" ? 1 : a.country.localeCompare(b.country))),
+    }));
+    items.sort((a, b) => Number(a.modulePosition || 0) - Number(b.modulePosition || 0) || Number(a.position || 0) - Number(b.position || 0));
+    return { weekStart: week.weekStart, captures: week.captures, items };
+  }).reverse();
+}
+
+function renderHistoryTimeline() {
+  const wrap = el("histTimeline");
+  if (historyData?.error) { wrap.innerHTML = '<div class="error">' + escapeHtml(historyData.error) + '</div>'; return; }
+  const batches = historyData?.batches || [];
+  if (!batches.length) {
+    wrap.innerHTML = '<div class="empty">暂无历史快照（从部署后开始积累）</div>';
+    el("meta4").textContent = (historyData?.name || "") + " · 共 0 个统计周期";
+    return;
+  }
+  const weeks = groupBatchesByWeek(batches);
+  const currentWeekStart = isoWeekStart(localTodayStr());
+  if (!weeks.length || weeks[0].weekStart !== currentWeekStart) {
+    weeks.unshift({ weekStart: currentWeekStart, captures: [], items: [] });
+  }
+  let html = "";
+  weeks.forEach((week, idx) => {
+    const collapsed = idx > 0; // 最新一周默认展开
+    const newCount = week.items.filter((it) => it.historyStatus === "new").length;
+    html += '<div class="section" style="margin-top:26px;">'
+      + '<div class="section-head" style="cursor:pointer;" onclick="toggleWeek(this)">'
+      + '<div class="week-title" style="font-size:20px;font-weight:700;color:var(--text);">' + (collapsed ? "▸" : "▾") + ' ' + weekNumberLabel(week.weekStart) + '（' + weekRangeLabel(week.weekStart) + '）' + (collapsed ? '<span style="font-size:13px;color:var(--muted);font-weight:500;">（点击展开）</span>' : '') + '</div>'
+      + '<div style="font-size:13px;color:var(--muted);margin-top:4px;font-weight:500;padding-left:20px;">' + week.items.length + ' 个展位（新 ' + newCount + '）</div><span class="line"></span>'
+      + '<div style="font-size:12px;color:var(--muted);margin-top:2px;">采集日期：' + (week.captures.length ? week.captures.join(" / ") : "暂无") + '</div></div>'
+      + '<div class="week-body" style="display:' + (collapsed ? "none" : "") + ';">'
+      + renderHistoryCards(week)
+      + (week.items.length ? "" : '<div class="empty">本周末开始采集，等自动采集入库。</div>')
+      + '</div></div>';
+  });
+  wrap.innerHTML = html;
+  el("meta4").textContent = (historyData?.name || "") + " · 共 " + weeks.length + " 个统计周期 · 默认展开最新一周";
+}
+
+function toggleWeek(headEl) {
+  const body = headEl.nextElementSibling; // 紧跟标题的 week-body 内容区
+  if (!body) return;
+  const collapsed = body.style.display === 'none';
+  body.style.display = collapsed ? '' : 'none';
+  const title = headEl.querySelector('.week-title');
+  if (title) {
+    const nowCollapsed = !collapsed; // 切换后的状态
+    title.textContent = title.textContent.replace(collapsed ? '▸' : '▾', nowCollapsed ? '▸' : '▾');
+    const hasExpandNote = title.textContent.includes('（点击展开）');
+    if (nowCollapsed && !hasExpandNote) {
+      title.innerHTML = title.textContent + '<span style="font-size:13px;color:var(--muted);font-weight:500;">（点击展开）</span>';
+    } else if (!nowCollapsed && hasExpandNote) {
+      title.textContent = title.textContent.replace('（点击展开）', '');
+    }
+  }
+}
+
+el("search").addEventListener("input", renderGames);
+if (!STATIC_MODE) {
+  el("refreshOverview").onclick = async () => {
+    el("refreshOverview").disabled = true;
+    el("meta").textContent = "重新采集中（约 5-20 秒）…";
+    try { await fetch("/api/collect"); } catch {}
+    await loadOverview(true);
+    el("refreshOverview").disabled = false;
+  };
+}
+
+showView("games");
+// URL hash 路由：#all / #changes / #history / #game=<key>
+(function () {
+  const hash = decodeURIComponent(location.hash || "").replace("#", "");
+  if (hash === "history") {
+    showView("history");
+    const ensure = overviewData ? Promise.resolve() : loadOverview(false);
+    ensure.then(() => {
+      renderHistoryGames();
+      const first = historyGame && (overviewData?.games || []).some((g) => g.key === historyGame.key) ? historyGame : (overviewData?.games || []).find((g) => g.total > 0);
+      if (first) { historyGame = first; renderHistoryGames(); loadHistoryPage(first.key); }
+    });
+  }
+  else if (hash.startsWith("game=")) {
+    const key = hash.slice(5);
+    const tryOpen = () => {
+      const g = (overviewData?.games || []).find((x) => x.key === key);
+      if (g) openGame(key); else setTimeout(tryOpen, 500);
+    };
+    if (overviewData) tryOpen(); else loadOverview(false).then(tryOpen);
+  }
+})();
+if (STATIC_MODE) {
+  loadOverview(false);
+} else if (SNAPSHOT && SNAPSHOT.games && SNAPSHOT.games.length) {
+  overviewData = SNAPSHOT;
+  renderGames();
+} else {
+  loadOverview(false);
+}
+if (!STATIC_MODE) setInterval(() => { if (overviewData) loadOverview(false); }, 60 * 60 * 1000); // 在线 Worker 模式页面只读刷新
+</script>
+</body>
+</html>
