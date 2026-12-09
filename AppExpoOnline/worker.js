@@ -1514,19 +1514,20 @@ async function buildOverview(kv = null, force = false) {
     return { ...overviewCache.data, cached: true };
   }
   const snaps = await loadAllSnapshots(kv);
-  const latestByCountry = /* @__PURE__ */ new Map();
-  for (const s of snaps) {
-    if (!latestByCountry.has(s.country) || s.date > latestByCountry.get(s.country).date) {
-      latestByCountry.set(s.country, s);
-    }
-  }
+  const currentWeek = isoWeekOf(localDateStr());
   const history = /* @__PURE__ */ new Map();
   for (const s of snaps) {
-    const latest = latestByCountry.get(s.country);
-    if (latest && s.country === latest.country && s.date === latest.date) continue;
     const week = s.week || isoWeekOf(s.date);
+    if (week === currentWeek) continue;
     if (!history.has(week)) history.set(week, /* @__PURE__ */ new Set());
     for (const key of s.keys || []) history.get(week).add(key);
+  }
+  const weeklyByCountry = /* @__PURE__ */ new Map();
+  const currentWeekSnaps = snaps.filter((s) => (s.week || isoWeekOf(s.date)) === currentWeek).sort((a, b) => a.date.localeCompare(b.date));
+  for (const snap of currentWeekSnaps) {
+    if (!weeklyByCountry.has(snap.country)) weeklyByCountry.set(snap.country, /* @__PURE__ */ new Map());
+    const items = weeklyByCountry.get(snap.country);
+    for (const item of snap.items || []) items.set(placementKey(item), item);
   }
   const byId = /* @__PURE__ */ new Map();
   for (const game of games_default) {
@@ -1537,8 +1538,8 @@ async function buildOverview(kv = null, force = false) {
   for (const game of games_default) {
     games.set(game.key, { key: game.key, name: game.name, appIds: game.appIds || [], icon: "", countries: {}, total: 0, newTotal: 0, gamesCount: 0, todayCount: 0, gamesNew: 0, todayNew: 0 });
   }
-  for (const [code, snap] of latestByCountry.entries()) {
-    const items = markWhitelist(snap.items || []);
+  for (const [code, itemMap] of weeklyByCountry.entries()) {
+    const items = markWhitelist([...itemMap.values()]);
     for (const item of classifyItems(items, history)) {
       if (!item.whitelisted) continue;
       const entry = games.get(

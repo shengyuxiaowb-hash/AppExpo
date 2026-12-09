@@ -905,21 +905,25 @@ async function buildOverview(kv = null, force = false) {
     return { ...overviewCache.data, cached: true };
   }
   const snaps = await loadAllSnapshots(kv);
-  // 每个国家取最新一份快照
-  const latestByCountry = new Map();
-  for (const s of snaps) {
-    if (!latestByCountry.has(s.country) || s.date > latestByCountry.get(s.country).date) {
-      latestByCountry.set(s.country, s);
-    }
-  }
-  // 历史周（用于 新上榜/回归/持续 判断）：排除该国最新快照日本身
+  const currentWeek = isoWeekOf(localDateStr());
+  // 历史周（用于 新上榜/回归/持续 判断）：排除本周全部快照。
   const history = new Map();
   for (const s of snaps) {
-    const latest = latestByCountry.get(s.country);
-    if (latest && s.country === latest.country && s.date === latest.date) continue;
     const week = s.week || isoWeekOf(s.date);
+    if (week === currentWeek) continue;
     if (!history.has(week)) history.set(week, new Set());
     for (const key of s.keys || []) history.get(week).add(key);
+  }
+  // 本周上榜按周一到周日汇总：同一国家、同一展位只保留一条，
+  // 后采集日期的记录用于更新展示字段；后续采集缺失不会删除前面已记录的展位。
+  const weeklyByCountry = new Map();
+  const currentWeekSnaps = snaps
+    .filter((s) => (s.week || isoWeekOf(s.date)) === currentWeek)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const snap of currentWeekSnaps) {
+    if (!weeklyByCountry.has(snap.country)) weeklyByCountry.set(snap.country, new Map());
+    const items = weeklyByCountry.get(snap.country);
+    for (const item of snap.items || []) items.set(placementKey(item), item);
   }
   const byId = new Map();
   for (const game of GAMES) {
@@ -930,8 +934,8 @@ async function buildOverview(kv = null, force = false) {
   for (const game of GAMES) {
     games.set(game.key, { key: game.key, name: game.name, appIds: game.appIds || [], icon: "", countries: {}, total: 0, newTotal: 0, gamesCount: 0, todayCount: 0, gamesNew: 0, todayNew: 0 });
   }
-  for (const [code, snap] of latestByCountry.entries()) {
-    const items = markWhitelist(snap.items || []);
+  for (const [code, itemMap] of weeklyByCountry.entries()) {
+    const items = markWhitelist([...itemMap.values()]);
     for (const item of classifyItems(items, history)) {
       if (!item.whitelisted) continue;
       const entry = games.get(
