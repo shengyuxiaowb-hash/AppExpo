@@ -1944,6 +1944,17 @@ function renderPage(snapshot, options = {}) {
   .cc.active .n { background: rgba(255,255,255,.25); color: #fff; }
   .cc.hit { color: var(--text); border-color: rgba(22,163,74,.35); }
   .cc.active { color: #fff; border-color: transparent; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .status-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+  .status-filter button {
+    display: inline-flex; align-items: center; gap: 6px; background: var(--panel); color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px;
+    cursor: pointer; transition: transform .12s, box-shadow .18s, border-color .18s, color .18s;
+    box-shadow: var(--shadow); font-weight: 500; user-select: none;
+  }
+  .status-filter button:active { transform: scale(.96); box-shadow: none; }
+  .status-filter button.active { color: #fff; border-color: transparent; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .status-filter .n { font-size: 11px; border-radius: 999px; padding: 1px 7px; background: var(--panel-soft); }
+  .status-filter button.active .n { background: rgba(255,255,255,.24); color: #fff; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; margin-top: 12px; }
   .card {
     background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
@@ -1974,6 +1985,7 @@ function renderPage(snapshot, options = {}) {
   .card .txt { min-width: 0; }
   .card .title { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card .sub { color: var(--muted); font-size: 12px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .activity-title { color: var(--text); font-weight: 600; }
   .badge {
     display: inline-flex; align-items: center; gap: 5px; font-size: 11px; border-radius: 999px; padding: 3px 10px; margin-top: 7px;
     background: rgba(61,110,247,.08); color: var(--accent); border: 1px solid rgba(61,110,247,.22); font-weight: 500;
@@ -2034,6 +2046,7 @@ function renderPage(snapshot, options = {}) {
     <div class="detail-head" id="detailHead"></div>
     <div class="hit-banner" id="hitBanner"></div>
     <div class="country-chips" id="countryChips"></div>
+    <div class="status-filter" id="statusFilter"></div>
     <div id="detailCards"></div>
     <div id="historySection"></div>
   </div>
@@ -2046,6 +2059,14 @@ function renderPage(snapshot, options = {}) {
       <input id="histSearch" type="search" placeholder="\u641C\u7D22\u5FC3\u52A8\u6E38\u620F\u540D / App ID\u2026">
     </div>
     <div class="games-grid" id="histGames" style="margin-top:12px;"></div>
+  </div>
+  <div id="historyDetailView" style="display:none;">
+    <button class="back" id="historyBackBtn">\u2190 \u8FD4\u56DE\u5386\u53F2\u6E38\u620F\u5217\u8868</button>
+    <div class="detail-head" id="historyDetailHead"></div>
+    <div class="meta-bar">
+      <span class="dot" id="historyDetailDot"></span><span id="historyDetailMeta">\u52A0\u8F7D\u5386\u53F2\u2026</span>
+    </div>
+    <div class="country-chips" id="historyCountryChips"></div>
     <div id="histTimeline"></div>
   </div>
 </main>
@@ -2057,6 +2078,8 @@ const STATIC_MODE = ${staticMode ? "true" : "false"};
 const STATIC_DATA_URL = ${JSON.stringify(staticDataUrl)};
 let currentGame = null;
 let currentCountry = "CN";
+let currentStatusFilter = "new";
+let detailItems = [];
 let overviewData = null;
 let staticData = null;
 
@@ -2089,6 +2112,17 @@ function coverBlock(it, rankHtml) {
     + '<div class="icon-label">' + escapeHtml(label) + '</div>'
     + '</div>';
 }
+function placementTextBlock(it) {
+  const sectionTitle = String(it.sectionTitle || "").trim();
+  const activityTitle = String(it.title || "").trim();
+  const subtitle = String(it.subtitle || it.sectionSubtitle || "").trim();
+  const mainTitle = sectionTitle || activityTitle;
+  const showActivityTitle = activityTitle && activityTitle !== sectionTitle;
+  const showSubtitle = subtitle && subtitle !== activityTitle;
+  return '<div class="title">' + escapeHtml(mainTitle) + '</div>'
+    + (showActivityTitle ? '<div class="sub activity-title">' + escapeHtml(activityTitle) + '</div>' : '')
+    + (showSubtitle ? '<div class="sub">' + escapeHtml(subtitle) + '</div>' : '');
+}
 function skeletonGames(n) {
   let html = '<div class="skel-grid">';
   for (let i = 0; i < (n || 12); i++) html += '<div class="skel"></div>';
@@ -2100,14 +2134,18 @@ function showView(view) {
   el("gamesView").style.display = view === "games" ? "" : "none";
   el("detailView").style.display = view === "detail" ? "" : "none";
   el("historyView").style.display = view === "history" ? "" : "none";
+  el("historyDetailView").style.display = view === "history-detail" ? "" : "none";
   el("viewGames").classList.toggle("active", view === "games" || view === "detail");
-  el("viewHistory").classList.toggle("active", view === "history");
-  el("tagline").textContent = view === "history" ? "\u5386\u53F2\u4E0A\u699C\u8BB0\u5F55 \xB7 \u53EF\u4EE5\u6309\u5468\u7FFB\u9605"
+  el("viewHistory").classList.toggle("active", view === "history" || view === "history-detail");
+  el("tagline").textContent = (view === "history" || view === "history-detail") ? "\u5386\u53F2\u4E0A\u699C\u8BB0\u5F55 \xB7 \u53EF\u4EE5\u6309\u5468\u7FFB\u9605"
     : "\u5FC3\u52A8\u6E38\u620F \xB7 App Store \u63A8\u8350\u5C55\u4F4D\u76D1\u63A7";
 }
 
 el("viewGames").onclick = () => { showView(currentGame ? "detail" : "games"); if (!overviewData) loadOverview(false); };
-el("viewHistory").onclick = () => { showView("history"); renderHistoryGames(); if (historyGame) loadHistoryPage(historyGame.key); };
+el("viewHistory").onclick = () => {
+  if (location.hash !== "#history") location.hash = "history";
+  else handleHashRoute();
+};
 function returnToGameList(event) {
   event?.preventDefault();
   event?.stopPropagation();
@@ -2117,6 +2155,10 @@ function returnToGameList(event) {
 }
 el("homeBtn").onclick = returnToGameList;
 el("backBtn").addEventListener("click", returnToGameList);
+el("historyBackBtn").addEventListener("click", () => {
+  if (location.hash !== "#history") location.hash = "history";
+  else handleHashRoute();
+});
 
 // ---------- \u6E38\u620F\u5217\u8868 ----------
 async function loadOverview(force) {
@@ -2189,6 +2231,8 @@ function openGame(key) {
   currentGame = (overviewData?.games || []).find((g) => g.key === key);
   if (!currentGame) return;
   currentCountry = "ALL";
+  currentStatusFilter = "new";
+  detailItems = [];
   showView("detail");
   const hits = Object.keys(currentGame.countries || {});
   const hitCountries = COUNTRIES
@@ -2232,6 +2276,77 @@ function placementDisplayOrder(a, b) {
   return (a?.modulePosition || 0) - (b?.modulePosition || 0) || (a?.position || 0) - (b?.position || 0);
 }
 
+function isNewThisWeek(item) {
+  return item.status === "new" || item.status === "return";
+}
+
+function renderStatusFilter(items) {
+  const newCount = items.filter(isNewThisWeek).length;
+  const ongoingCount = items.filter((item) => item.status === "ongoing").length;
+  const options = [
+    ["new", "\u672C\u5468\u4E0A\u65B0", newCount],
+    ["ongoing", "\u4E0A\u5468\u5DF2\u6709", ongoingCount],
+  ];
+  el("statusFilter").innerHTML = options.map(([key, label, count]) =>
+    '<button class="' + (currentStatusFilter === key ? "active" : "") + '" data-status="' + key + '">' + label + '<span class="n">' + count + '</span></button>'
+  ).join("");
+  el("statusFilter").querySelectorAll("button").forEach((button) => {
+    button.onclick = () => {
+      currentStatusFilter = button.dataset.status;
+      el("statusFilter").querySelectorAll("button").forEach((item) => item.classList.toggle("active", item.dataset.status === currentStatusFilter));
+      renderDetailCards();
+    };
+  });
+}
+
+function renderDetailCards() {
+  const wrap = el("detailCards");
+  const items = detailItems.filter((item) => {
+    return currentStatusFilter === "new" ? isNewThisWeek(item) : item.status === "ongoing";
+  });
+  if (!items.length) {
+    const countryLabel = currentCountry === "ALL" ? "\u5168\u90E8\u56FD\u5BB6" : currentCountry + "\u533A";
+    const filterLabel = currentStatusFilter === "ongoing" ? "\u4E0A\u5468\u5DF2\u6709" : "\u672C\u5468\u4E0A\u65B0";
+    wrap.innerHTML = '<div class="empty">' + countryLabel + '\u6682\u65E0\u201C' + filterLabel + '\u201D\u5C55\u4F4D\uFF0C\u53EF\u5207\u6362\u5176\u4ED6\u7B5B\u9009\u3002</div>';
+    return;
+  }
+  // \u4E0E\u4E0A\u699C\u5386\u53F2\u4E00\u81F4\u7684\u683C\u5F0F\uFF1A\u56FD\u5BB6\u5C0F\u6807\u9898 + \u5927\u5361\u7247
+  const countryGroups = new Map();
+  for (const it of items) {
+    const code = it._country || currentCountry;
+    if (!countryGroups.has(code)) countryGroups.set(code, []);
+    countryGroups.get(code).push(it);
+  }
+  // \u6392\u5E8F\uFF1A\u547D\u4E2D\u6570\u91CF\u591A\u7684\u56FD\u5BB6\u5728\u524D\uFF0C\u540C\u6570\u91CF\u65F6\u4E2D\u56FD\u5927\u9646\u4F18\u5148\u3002
+  const groupKeys = [...countryGroups.keys()].sort((a, b) => {
+    const countDiff = countryGroups.get(b).length - countryGroups.get(a).length;
+    if (countDiff) return countDiff;
+    if (a === "CN") return -1;
+    if (b === "CN") return 1;
+    return a.localeCompare(b);
+  });
+  let html = "";
+  for (const code of groupKeys) {
+    const list = countryGroups.get(code);
+    const localName = (COUNTRIES.find((c) => c.code === code) || {}).localName || code;
+    const newCount = list.filter(isNewThisWeek).length;
+    html += '<div style="margin:22px 0 4px;font-size:13px;color:var(--muted);font-weight:600;">'
+      + escapeHtml(localName) + '\u3000' + list.length + ' \u4E2A\u5C55\u4F4D\uFF08\u65B0 ' + newCount + '\uFF09</div>'
+      + '<div class="cards">';
+    list.sort(placementDisplayOrder);
+    for (const it of list) {
+      const pageLabel = it.page === "today" ? "Today" : "Games";
+      html += '<div class="card"' + (it.status === "ongoing" ? ' style="opacity:.72;"' : '') + '>'
+        + coverBlock(it, '<span class="rank ' + (it.page === "today" ? "today" : "games") + '">' + pageLabel + ' #' + (it.position || "") + '</span>')
+        + '<div class="body"><div class="txt">' + placementTextBlock(it)
+        + (it.status === "new" ? '<span class="badge" style="background:rgba(22,163,74,.1);color:var(--ok);border-color:rgba(22,163,74,.25);">\u2726 \u672C\u5468\u65B0\u4E0A\u699C</span>' : it.status === "return" ? '<span class="badge" style="background:rgba(61,110,247,.1);color:var(--accent);">\u21BB \u56DE\u5F52</span>' : '<span class="badge" style="background:var(--panel-soft);color:var(--muted);">\u6301\u7EED\uFF08\u4E0A\u5468\u5DF2\u4E0A\u699C\uFF09</span>')
+        + '</div></div></div>';
+    }
+    html += '</div>';
+  }
+  wrap.innerHTML = html;
+}
+
 async function renderGameCountry() {
   const wrap = el("detailCards");
   wrap.innerHTML = '<div class="empty">\u52A0\u8F7D\u5C55\u4F4D\u6570\u636E\u2026</div>';
@@ -2254,51 +2369,15 @@ async function renderGameCountry() {
       return;
     }
   }
-  if (!items.length) {
-    wrap.innerHTML = '<div class="empty">' + (currentCountry === "ALL" ? "\u672C\u5468 18 \u4E2A\u56FD\u5BB6 / \u5730\u533A\u5747\u65E0\u8BE5\u6E38\u620F\u7684\u5C55\u4F4D" : currentCountry + " \u533A\u5F53\u524D\u6CA1\u6709\u8BE5\u6E38\u620F\u7684\u5C55\u4F4D") + '</div>';
-    return;
-  }
-  // \u4E0E\u4E0A\u699C\u5386\u53F2\u4E00\u81F4\u7684\u683C\u5F0F\uFF1A\u56FD\u5BB6\u5C0F\u6807\u9898 + \u5927\u5361\u7247
-  const countryGroups = new Map();
-  for (const it of items) {
-    const code = it._country || currentCountry;
-    if (!countryGroups.has(code)) countryGroups.set(code, []);
-    countryGroups.get(code).push(it);
-  }
-  // \u6392\u5E8F\uFF1A\u547D\u4E2D\u6570\u91CF\u591A\u7684\u56FD\u5BB6\u5728\u524D\uFF0C\u540C\u6570\u91CF\u65F6\u4E2D\u56FD\u5927\u9646\u4F18\u5148\u3002
-  const groupKeys = [...countryGroups.keys()].sort((a, b) => {
-    const countDiff = countryGroups.get(b).length - countryGroups.get(a).length;
-    if (countDiff) return countDiff;
-    if (a === "CN") return -1;
-    if (b === "CN") return 1;
-    return a.localeCompare(b);
-  });
-  let html = "";
-  for (const code of groupKeys) {
-    const list = countryGroups.get(code);
-    const localName = (COUNTRIES.find((c) => c.code === code) || {}).localName || code;
-    const newCount = list.filter((it) => it.status === "new" || it.status === "return").length;
-    html += '<div style="margin:22px 0 4px;font-size:13px;color:var(--muted);font-weight:600;">'
-      + escapeHtml(localName) + '\u3000' + list.length + ' \u4E2A\u5C55\u4F4D\uFF08\u65B0 ' + newCount + '\uFF09</div>'
-      + '<div class="cards">';
-    list.sort(placementDisplayOrder);
-    for (const it of list) {
-      const pageLabel = it.page === "today" ? "Today" : "Games";
-      html += '<div class="card"' + (it.status === "ongoing" ? ' style="opacity:.72;"' : '') + '>'
-        + coverBlock(it, '<span class="rank ' + (it.page === "today" ? "today" : "games") + '">' + pageLabel + ' #' + (it.position || "") + '</span>')
-        + '<div class="body"><div class="txt"><div class="title">' + escapeHtml(it.sectionTitle || it.title || "") + '</div>'
-        + '<div class="sub">' + escapeHtml(it.subtitle || it.sectionSubtitle || "") + '</div>'
-        + (it.status === "new" ? '<span class="badge" style="background:rgba(22,163,74,.1);color:var(--ok);border-color:rgba(22,163,74,.25);">\u2726 \u672C\u5468\u65B0\u4E0A\u699C</span>' : it.status === "return" ? '<span class="badge" style="background:rgba(61,110,247,.1);color:var(--accent);">\u21BB \u56DE\u5F52</span>' : '<span class="badge" style="background:var(--panel-soft);color:var(--muted);">\u6301\u7EED\uFF08\u4E0A\u5468\u5DF2\u4E0A\u699C\uFF09</span>')
-        + '</div></div></div>';
-    }
-    html += '</div>';
-  }
-  wrap.innerHTML = html;
+  detailItems = items;
+  renderStatusFilter(detailItems);
+  renderDetailCards();
 }
 
 // ---------- \u4E0A\u699C\u5386\u53F2\u72EC\u7ACB\u9875 ----------
 let historyGame = null;
 let historyData = null;
+let historyCountry = "ALL";
 
 function renderHistoryGames() {
   const keyword = (el("histSearch")?.value || "").trim().toLowerCase();
@@ -2313,11 +2392,40 @@ function renderHistoryGames() {
     ).join("")
     : '<div class="empty">\u8FD8\u6CA1\u6709\u5FC3\u52A8\u6E38\u620F\u4E0A\u699C\uFF08\u7B49\u9996\u6B21\u91C7\u96C6\u5B8C\u6210\uFF09</div>';
   el("histGames").querySelectorAll(".game-card").forEach((card) => {
-    card.onclick = () => { historyGame = games.find((g) => g.key === card.dataset.key); renderHistoryGames(); loadHistoryPage(historyGame.key); };
+    card.onclick = () => {
+      const key = card.dataset.key;
+      const target = "#history-game=" + encodeURIComponent(key);
+      if (location.hash === target) handleHashRoute();
+      else location.hash = target;
+    };
   });
 }
 
 el("histSearch").addEventListener("input", renderHistoryGames);
+
+function renderHistoryDetailHead() {
+  const game = historyGame;
+  if (!game) return;
+  el("historyDetailHead").innerHTML =
+    (game.icon ? '<img class="icon" src="' + escapeHtml(game.icon) + '" alt="" onerror="this.remove()">' : '<div class="icon-ph">' + escapeHtml((displayGameName(game.name) || "?")[0]) + '</div>')
+    + '<div><h2>' + escapeHtml(displayGameName(game.name)) + '</h2><div class="sub">App ID: ' + (game.appIds || []).join(" / ") + '</div></div>';
+  el("historyDetailMeta").textContent = "\u52A0\u8F7D\u5386\u53F2\u2026";
+}
+
+function openHistoryDetail(key) {
+  const game = (overviewData?.games || []).find((g) => g.key === key);
+  if (!game) {
+    if (location.hash !== "#history") location.hash = "history";
+    return;
+  }
+  historyGame = game;
+  historyData = null;
+  historyCountry = "ALL";
+  showView("history-detail");
+  renderHistoryDetailHead();
+  requestAnimationFrame(() => window.scrollTo({ left: 0, top: 0, behavior: "auto" }));
+  loadHistoryPage(game.key);
+}
 
 async function loadHistoryPage(key) {
   const wrap = el("histTimeline");
@@ -2332,13 +2440,57 @@ async function loadHistoryPage(key) {
   } catch (e) {
     historyData = { error: String(e), batches: [] };
   }
+  renderHistoryCountryFilter();
   renderHistoryTimeline();
+}
+
+function historyVisibleItems(batch) {
+  const items = batch?.items || [];
+  if (historyCountry === "ALL") return items;
+  return items.map((item) => ({
+    ...item,
+    countries: (item.countries || []).filter((country) => country.country === historyCountry),
+  })).filter((item) => item.countries.length);
+}
+
+function renderHistoryCountryFilter() {
+  const wrap = el("historyCountryChips");
+  if (!wrap) return;
+  const counts = new Map();
+  let allCount = 0;
+  for (const batch of historyData?.batches || []) {
+    for (const item of batch.items || []) {
+      allCount += 1;
+      for (const country of item.countries || []) {
+        counts.set(country.country, (counts.get(country.country) || 0) + 1);
+      }
+    }
+  }
+  const codes = [...counts.keys()].sort((a, b) => {
+    const countDiff = (counts.get(b) || 0) - (counts.get(a) || 0);
+    if (countDiff) return countDiff;
+    if (a === "CN") return -1;
+    if (b === "CN") return 1;
+    return a.localeCompare(b);
+  });
+  const button = (code, label, count) => '<button class="cc hit' + (historyCountry === code ? " active" : "") + '" data-history-country="' + code + '">' + label + '<span class="n">' + count + '</span></button>';
+  wrap.innerHTML = button("ALL", "\u5168\u90E8\u56FD\u5BB6", allCount) + codes.map((code) => {
+    const country = COUNTRIES.find((item) => item.code === code);
+    return button(code, country?.localName || code, counts.get(code) || 0);
+  }).join("");
+  wrap.querySelectorAll("button[data-history-country]").forEach((btn) => {
+    btn.onclick = () => {
+      historyCountry = btn.dataset.historyCountry;
+      wrap.querySelectorAll("button[data-history-country]").forEach((item) => item.classList.toggle("active", item.dataset.historyCountry === historyCountry));
+      renderHistoryTimeline();
+    };
+  });
 }
 
 function renderHistoryCards(batch) {
   let html = "";
   const countryGroups = new Map(); // country -> [{item, position}]
-  for (const it of batch.items) {
+  for (const it of historyVisibleItems(batch)) {
     for (const c of it.countries) {
       if (!countryGroups.has(c.country)) countryGroups.set(c.country, []);
       countryGroups.get(c.country).push({ item: it, position: c.position });
@@ -2356,8 +2508,7 @@ function renderHistoryCards(batch) {
     for (const { item: it, position } of list) {
       html += '<div class="card"' + (it.historyStatus === "ongoing" ? ' style="opacity:.72;"' : '') + '>'
         + coverBlock(it, '<span class="rank ' + (it.page === "today" ? "today" : "games") + '">' + (it.page === "today" ? "Today" : "Games") + ' #' + (position || "") + '</span>')
-        + '<div class="body"><div class="txt"><div class="title">' + escapeHtml(it.sectionTitle || it.title || "") + '</div>'
-        + '<div class="sub">' + escapeHtml(it.subtitle || it.sectionSubtitle || "") + '</div>'
+        + '<div class="body"><div class="txt">' + placementTextBlock(it)
         + (it.historyStatus === "new" ? '<span class="badge" style="background:rgba(22,163,74,.1);color:var(--ok);border-color:rgba(22,163,74,.25);">\u2726 \u672C\u6B21\u65B0\u51FA\u73B0</span>' : '<span class="badge" style="background:var(--panel-soft);color:var(--muted);">\u4E0A\u6B21\u5DF2\u6709</span>')
         + '</div></div></div>';
     }
@@ -2462,7 +2613,7 @@ function renderHistoryTimeline() {
   const batches = historyData?.batches || [];
   if (!batches.length) {
     wrap.innerHTML = '<div class="empty">\u6682\u65E0\u5386\u53F2\u5FEB\u7167\uFF08\u4ECE\u90E8\u7F72\u540E\u5F00\u59CB\u79EF\u7D2F\uFF09</div>';
-    el("meta4").textContent = (historyData?.name || "") + " \xB7 \u5171 0 \u4E2A\u7EDF\u8BA1\u5468\u671F";
+    el("historyDetailMeta").textContent = (historyData?.name || "") + " \xB7 \u5171 0 \u4E2A\u7EDF\u8BA1\u5468\u671F";
     return;
   }
   const weeks = groupBatchesByWeek(batches);
@@ -2473,19 +2624,20 @@ function renderHistoryTimeline() {
   let html = "";
   weeks.forEach((week, idx) => {
     const collapsed = idx > 0; // \u6700\u65B0\u4E00\u5468\u9ED8\u8BA4\u5C55\u5F00
-    const newCount = week.items.filter((it) => it.historyStatus === "new").length;
+    const visibleItems = historyVisibleItems(week);
+    const newCount = visibleItems.filter((it) => it.historyStatus === "new").length;
     html += '<div class="section" style="margin-top:26px;">'
       + '<div class="section-head" style="cursor:pointer;" onclick="toggleWeek(this)">'
       + '<div class="week-title" style="font-size:20px;font-weight:700;color:var(--text);">' + (collapsed ? "\u25B8" : "\u25BE") + ' ' + weekNumberLabel(week.weekStart) + '\uFF08' + weekRangeLabel(week.weekStart) + '\uFF09' + (collapsed ? '<span style="font-size:13px;color:var(--muted);font-weight:500;">\uFF08\u70B9\u51FB\u5C55\u5F00\uFF09</span>' : '') + '</div>'
-      + '<div style="font-size:13px;color:var(--muted);margin-top:4px;font-weight:500;padding-left:20px;">' + week.items.length + ' \u4E2A\u5C55\u4F4D\uFF08\u65B0 ' + newCount + '\uFF09</div><span class="line"></span>'
-      + '<div style="font-size:12px;color:var(--muted);margin-top:2px;">\u91C7\u96C6\u65E5\u671F\uFF1A' + (week.captures.length ? week.captures.join(" / ") : "\u6682\u65E0") + '</div></div>'
+      + '<div style="font-size:13px;color:var(--muted);margin-top:4px;font-weight:500;padding-left:20px;">' + visibleItems.length + ' \u4E2A\u5C55\u4F4D\uFF08\u65B0 ' + newCount + '\uFF09</div><span class="line"></span>'
+      + '</div>'
       + '<div class="week-body" style="display:' + (collapsed ? "none" : "") + ';">'
       + renderHistoryCards(week)
-      + (week.items.length ? "" : '<div class="empty">\u672C\u5468\u672B\u5F00\u59CB\u91C7\u96C6\uFF0C\u7B49\u81EA\u52A8\u91C7\u96C6\u5165\u5E93\u3002</div>')
+      + (visibleItems.length ? "" : '<div class="empty">' + (historyCountry === "ALL" ? "\u672C\u5468\u672B\u5F00\u59CB\u91C7\u96C6\uFF0C\u7B49\u81EA\u52A8\u91C7\u96C6\u5165\u5E93\u3002" : "\u8BE5\u56FD\u5BB6\u672C\u5468\u6682\u65E0\u4E0A\u699C\u5C55\u4F4D\u3002") + '</div>')
       + '</div></div>';
   });
   wrap.innerHTML = html;
-  el("meta4").textContent = (historyData?.name || "") + " \xB7 \u5171 " + weeks.length + " \u4E2A\u7EDF\u8BA1\u5468\u671F \xB7 \u9ED8\u8BA4\u5C55\u5F00\u6700\u65B0\u4E00\u5468";
+  el("historyDetailMeta").textContent = (historyData?.name || "") + " \xB7 \u5171 " + weeks.length + " \u4E2A\u7EDF\u8BA1\u5468\u671F \xB7 \u9ED8\u8BA4\u5C55\u5F00\u6700\u65B0\u4E00\u5468";
 }
 
 function toggleWeek(headEl) {
@@ -2518,34 +2670,41 @@ if (!STATIC_MODE) {
 }
 
 showView("games");
-// URL hash \u8DEF\u7531\uFF1A#all / #changes / #history / #game=<key>
-(function () {
-  const hash = decodeURIComponent(location.hash || "").replace("#", "");
+// URL hash \u8DEF\u7531\uFF1A#history / #history-game=<key> / #game=<key>
+function hashRouteValue() {
+  const raw = String(location.hash || "").replace(/^#/, "");
+  try { return decodeURIComponent(raw); } catch { return raw; }
+}
+function handleHashRoute() {
+  const hash = hashRouteValue();
   if (hash === "history") {
+    historyGame = null;
+    historyData = null;
     showView("history");
-    const ensure = overviewData ? Promise.resolve() : loadOverview(false);
-    ensure.then(() => {
-      renderHistoryGames();
-      const first = historyGame && (overviewData?.games || []).some((g) => g.key === historyGame.key) ? historyGame : (overviewData?.games || []).find((g) => g.total > 0);
-      if (first) { historyGame = first; renderHistoryGames(); loadHistoryPage(first.key); }
-    });
+    if (overviewData) renderHistoryGames();
+    return;
   }
-  else if (hash.startsWith("game=")) {
+  if (hash.startsWith("history-game=")) {
+    if (overviewData) openHistoryDetail(hash.slice("history-game=".length));
+    return;
+  }
+  if (hash.startsWith("game=")) {
     const key = hash.slice(5);
-    const tryOpen = () => {
-      const g = (overviewData?.games || []).find((x) => x.key === key);
-      if (g) openGame(key); else setTimeout(tryOpen, 500);
-    };
-    if (overviewData) tryOpen(); else loadOverview(false).then(tryOpen);
+    const game = (overviewData?.games || []).find((item) => item.key === key);
+    if (game) openGame(key);
+    return;
   }
-})();
+  showView("games");
+}
+window.addEventListener("hashchange", handleHashRoute);
 if (STATIC_MODE) {
-  loadOverview(false);
+  loadOverview(false).then(handleHashRoute);
 } else if (SNAPSHOT && SNAPSHOT.games && SNAPSHOT.games.length) {
   overviewData = SNAPSHOT;
   renderGames();
+  handleHashRoute();
 } else {
-  loadOverview(false);
+  loadOverview(false).then(handleHashRoute);
 }
 if (!STATIC_MODE) setInterval(() => { if (overviewData) loadOverview(false); }, 60 * 60 * 1000); // \u5728\u7EBF Worker \u6A21\u5F0F\u9875\u9762\u53EA\u8BFB\u5237\u65B0
 </script>

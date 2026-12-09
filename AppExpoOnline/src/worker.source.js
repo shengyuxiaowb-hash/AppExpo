@@ -1341,6 +1341,17 @@ export function renderPage(snapshot, options = {}) {
   .cc.active .n { background: rgba(255,255,255,.25); color: #fff; }
   .cc.hit { color: var(--text); border-color: rgba(22,163,74,.35); }
   .cc.active { color: #fff; border-color: transparent; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .status-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+  .status-filter button {
+    display: inline-flex; align-items: center; gap: 6px; background: var(--panel); color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px;
+    cursor: pointer; transition: transform .12s, box-shadow .18s, border-color .18s, color .18s;
+    box-shadow: var(--shadow); font-weight: 500; user-select: none;
+  }
+  .status-filter button:active { transform: scale(.96); box-shadow: none; }
+  .status-filter button.active { color: #fff; border-color: transparent; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .status-filter .n { font-size: 11px; border-radius: 999px; padding: 1px 7px; background: var(--panel-soft); }
+  .status-filter button.active .n { background: rgba(255,255,255,.24); color: #fff; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; margin-top: 12px; }
   .card {
     background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
@@ -1371,6 +1382,7 @@ export function renderPage(snapshot, options = {}) {
   .card .txt { min-width: 0; }
   .card .title { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card .sub { color: var(--muted); font-size: 12px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .activity-title { color: var(--text); font-weight: 600; }
   .badge {
     display: inline-flex; align-items: center; gap: 5px; font-size: 11px; border-radius: 999px; padding: 3px 10px; margin-top: 7px;
     background: rgba(61,110,247,.08); color: var(--accent); border: 1px solid rgba(61,110,247,.22); font-weight: 500;
@@ -1431,6 +1443,7 @@ export function renderPage(snapshot, options = {}) {
     <div class="detail-head" id="detailHead"></div>
     <div class="hit-banner" id="hitBanner"></div>
     <div class="country-chips" id="countryChips"></div>
+    <div class="status-filter" id="statusFilter"></div>
     <div id="detailCards"></div>
     <div id="historySection"></div>
   </div>
@@ -1443,6 +1456,14 @@ export function renderPage(snapshot, options = {}) {
       <input id="histSearch" type="search" placeholder="搜索心动游戏名 / App ID…">
     </div>
     <div class="games-grid" id="histGames" style="margin-top:12px;"></div>
+  </div>
+  <div id="historyDetailView" style="display:none;">
+    <button class="back" id="historyBackBtn">← 返回历史游戏列表</button>
+    <div class="detail-head" id="historyDetailHead"></div>
+    <div class="meta-bar">
+      <span class="dot" id="historyDetailDot"></span><span id="historyDetailMeta">加载历史…</span>
+    </div>
+    <div class="country-chips" id="historyCountryChips"></div>
     <div id="histTimeline"></div>
   </div>
 </main>
@@ -1454,6 +1475,8 @@ const STATIC_MODE = ${staticMode ? "true" : "false"};
 const STATIC_DATA_URL = ${JSON.stringify(staticDataUrl)};
 let currentGame = null;
 let currentCountry = "CN";
+let currentStatusFilter = "new";
+let detailItems = [];
 let overviewData = null;
 let staticData = null;
 
@@ -1486,6 +1509,17 @@ function coverBlock(it, rankHtml) {
     + '<div class="icon-label">' + escapeHtml(label) + '</div>'
     + '</div>';
 }
+function placementTextBlock(it) {
+  const sectionTitle = String(it.sectionTitle || "").trim();
+  const activityTitle = String(it.title || "").trim();
+  const subtitle = String(it.subtitle || it.sectionSubtitle || "").trim();
+  const mainTitle = sectionTitle || activityTitle;
+  const showActivityTitle = activityTitle && activityTitle !== sectionTitle;
+  const showSubtitle = subtitle && subtitle !== activityTitle;
+  return '<div class="title">' + escapeHtml(mainTitle) + '</div>'
+    + (showActivityTitle ? '<div class="sub activity-title">' + escapeHtml(activityTitle) + '</div>' : '')
+    + (showSubtitle ? '<div class="sub">' + escapeHtml(subtitle) + '</div>' : '');
+}
 function skeletonGames(n) {
   let html = '<div class="skel-grid">';
   for (let i = 0; i < (n || 12); i++) html += '<div class="skel"></div>';
@@ -1497,14 +1531,18 @@ function showView(view) {
   el("gamesView").style.display = view === "games" ? "" : "none";
   el("detailView").style.display = view === "detail" ? "" : "none";
   el("historyView").style.display = view === "history" ? "" : "none";
+  el("historyDetailView").style.display = view === "history-detail" ? "" : "none";
   el("viewGames").classList.toggle("active", view === "games" || view === "detail");
-  el("viewHistory").classList.toggle("active", view === "history");
-  el("tagline").textContent = view === "history" ? "历史上榜记录 · 可以按周翻阅"
+  el("viewHistory").classList.toggle("active", view === "history" || view === "history-detail");
+  el("tagline").textContent = (view === "history" || view === "history-detail") ? "历史上榜记录 · 可以按周翻阅"
     : "心动游戏 · App Store 推荐展位监控";
 }
 
 el("viewGames").onclick = () => { showView(currentGame ? "detail" : "games"); if (!overviewData) loadOverview(false); };
-el("viewHistory").onclick = () => { showView("history"); renderHistoryGames(); if (historyGame) loadHistoryPage(historyGame.key); };
+el("viewHistory").onclick = () => {
+  if (location.hash !== "#history") location.hash = "history";
+  else handleHashRoute();
+};
 function returnToGameList(event) {
   event?.preventDefault();
   event?.stopPropagation();
@@ -1514,6 +1552,10 @@ function returnToGameList(event) {
 }
 el("homeBtn").onclick = returnToGameList;
 el("backBtn").addEventListener("click", returnToGameList);
+el("historyBackBtn").addEventListener("click", () => {
+  if (location.hash !== "#history") location.hash = "history";
+  else handleHashRoute();
+});
 
 // ---------- 游戏列表 ----------
 async function loadOverview(force) {
@@ -1586,6 +1628,8 @@ function openGame(key) {
   currentGame = (overviewData?.games || []).find((g) => g.key === key);
   if (!currentGame) return;
   currentCountry = "ALL";
+  currentStatusFilter = "new";
+  detailItems = [];
   showView("detail");
   const hits = Object.keys(currentGame.countries || {});
   const hitCountries = COUNTRIES
@@ -1629,6 +1673,77 @@ function placementDisplayOrder(a, b) {
   return (a?.modulePosition || 0) - (b?.modulePosition || 0) || (a?.position || 0) - (b?.position || 0);
 }
 
+function isNewThisWeek(item) {
+  return item.status === "new" || item.status === "return";
+}
+
+function renderStatusFilter(items) {
+  const newCount = items.filter(isNewThisWeek).length;
+  const ongoingCount = items.filter((item) => item.status === "ongoing").length;
+  const options = [
+    ["new", "本周上新", newCount],
+    ["ongoing", "上周已有", ongoingCount],
+  ];
+  el("statusFilter").innerHTML = options.map(([key, label, count]) =>
+    '<button class="' + (currentStatusFilter === key ? "active" : "") + '" data-status="' + key + '">' + label + '<span class="n">' + count + '</span></button>'
+  ).join("");
+  el("statusFilter").querySelectorAll("button").forEach((button) => {
+    button.onclick = () => {
+      currentStatusFilter = button.dataset.status;
+      el("statusFilter").querySelectorAll("button").forEach((item) => item.classList.toggle("active", item.dataset.status === currentStatusFilter));
+      renderDetailCards();
+    };
+  });
+}
+
+function renderDetailCards() {
+  const wrap = el("detailCards");
+  const items = detailItems.filter((item) => {
+    return currentStatusFilter === "new" ? isNewThisWeek(item) : item.status === "ongoing";
+  });
+  if (!items.length) {
+    const countryLabel = currentCountry === "ALL" ? "全部国家" : currentCountry + "区";
+    const filterLabel = currentStatusFilter === "ongoing" ? "上周已有" : "本周上新";
+    wrap.innerHTML = '<div class="empty">' + countryLabel + '暂无“' + filterLabel + '”展位，可切换其他筛选。</div>';
+    return;
+  }
+  // 与上榜历史一致的格式：国家小标题 + 大卡片
+  const countryGroups = new Map();
+  for (const it of items) {
+    const code = it._country || currentCountry;
+    if (!countryGroups.has(code)) countryGroups.set(code, []);
+    countryGroups.get(code).push(it);
+  }
+  // 排序：命中数量多的国家在前，同数量时中国大陆优先。
+  const groupKeys = [...countryGroups.keys()].sort((a, b) => {
+    const countDiff = countryGroups.get(b).length - countryGroups.get(a).length;
+    if (countDiff) return countDiff;
+    if (a === "CN") return -1;
+    if (b === "CN") return 1;
+    return a.localeCompare(b);
+  });
+  let html = "";
+  for (const code of groupKeys) {
+    const list = countryGroups.get(code);
+    const localName = (COUNTRIES.find((c) => c.code === code) || {}).localName || code;
+    const newCount = list.filter(isNewThisWeek).length;
+    html += '<div style="margin:22px 0 4px;font-size:13px;color:var(--muted);font-weight:600;">'
+      + escapeHtml(localName) + '　' + list.length + ' 个展位（新 ' + newCount + '）</div>'
+      + '<div class="cards">';
+    list.sort(placementDisplayOrder);
+    for (const it of list) {
+      const pageLabel = it.page === "today" ? "Today" : "Games";
+      html += '<div class="card"' + (it.status === "ongoing" ? ' style="opacity:.72;"' : '') + '>'
+        + coverBlock(it, '<span class="rank ' + (it.page === "today" ? "today" : "games") + '">' + pageLabel + ' #' + (it.position || "") + '</span>')
+        + '<div class="body"><div class="txt">' + placementTextBlock(it)
+        + (it.status === "new" ? '<span class="badge" style="background:rgba(22,163,74,.1);color:var(--ok);border-color:rgba(22,163,74,.25);">✦ 本周新上榜</span>' : it.status === "return" ? '<span class="badge" style="background:rgba(61,110,247,.1);color:var(--accent);">↻ 回归</span>' : '<span class="badge" style="background:var(--panel-soft);color:var(--muted);">持续（上周已上榜）</span>')
+        + '</div></div></div>';
+    }
+    html += '</div>';
+  }
+  wrap.innerHTML = html;
+}
+
 async function renderGameCountry() {
   const wrap = el("detailCards");
   wrap.innerHTML = '<div class="empty">加载展位数据…</div>';
@@ -1651,51 +1766,15 @@ async function renderGameCountry() {
       return;
     }
   }
-  if (!items.length) {
-    wrap.innerHTML = '<div class="empty">' + (currentCountry === "ALL" ? "本周 18 个国家 / 地区均无该游戏的展位" : currentCountry + " 区当前没有该游戏的展位") + '</div>';
-    return;
-  }
-  // 与上榜历史一致的格式：国家小标题 + 大卡片
-  const countryGroups = new Map();
-  for (const it of items) {
-    const code = it._country || currentCountry;
-    if (!countryGroups.has(code)) countryGroups.set(code, []);
-    countryGroups.get(code).push(it);
-  }
-  // 排序：命中数量多的国家在前，同数量时中国大陆优先。
-  const groupKeys = [...countryGroups.keys()].sort((a, b) => {
-    const countDiff = countryGroups.get(b).length - countryGroups.get(a).length;
-    if (countDiff) return countDiff;
-    if (a === "CN") return -1;
-    if (b === "CN") return 1;
-    return a.localeCompare(b);
-  });
-  let html = "";
-  for (const code of groupKeys) {
-    const list = countryGroups.get(code);
-    const localName = (COUNTRIES.find((c) => c.code === code) || {}).localName || code;
-    const newCount = list.filter((it) => it.status === "new" || it.status === "return").length;
-    html += '<div style="margin:22px 0 4px;font-size:13px;color:var(--muted);font-weight:600;">'
-      + escapeHtml(localName) + '　' + list.length + ' 个展位（新 ' + newCount + '）</div>'
-      + '<div class="cards">';
-    list.sort(placementDisplayOrder);
-    for (const it of list) {
-      const pageLabel = it.page === "today" ? "Today" : "Games";
-      html += '<div class="card"' + (it.status === "ongoing" ? ' style="opacity:.72;"' : '') + '>'
-        + coverBlock(it, '<span class="rank ' + (it.page === "today" ? "today" : "games") + '">' + pageLabel + ' #' + (it.position || "") + '</span>')
-        + '<div class="body"><div class="txt"><div class="title">' + escapeHtml(it.sectionTitle || it.title || "") + '</div>'
-        + '<div class="sub">' + escapeHtml(it.subtitle || it.sectionSubtitle || "") + '</div>'
-        + (it.status === "new" ? '<span class="badge" style="background:rgba(22,163,74,.1);color:var(--ok);border-color:rgba(22,163,74,.25);">✦ 本周新上榜</span>' : it.status === "return" ? '<span class="badge" style="background:rgba(61,110,247,.1);color:var(--accent);">↻ 回归</span>' : '<span class="badge" style="background:var(--panel-soft);color:var(--muted);">持续（上周已上榜）</span>')
-        + '</div></div></div>';
-    }
-    html += '</div>';
-  }
-  wrap.innerHTML = html;
+  detailItems = items;
+  renderStatusFilter(detailItems);
+  renderDetailCards();
 }
 
 // ---------- 上榜历史独立页 ----------
 let historyGame = null;
 let historyData = null;
+let historyCountry = "ALL";
 
 function renderHistoryGames() {
   const keyword = (el("histSearch")?.value || "").trim().toLowerCase();
@@ -1710,11 +1789,40 @@ function renderHistoryGames() {
     ).join("")
     : '<div class="empty">还没有心动游戏上榜（等首次采集完成）</div>';
   el("histGames").querySelectorAll(".game-card").forEach((card) => {
-    card.onclick = () => { historyGame = games.find((g) => g.key === card.dataset.key); renderHistoryGames(); loadHistoryPage(historyGame.key); };
+    card.onclick = () => {
+      const key = card.dataset.key;
+      const target = "#history-game=" + encodeURIComponent(key);
+      if (location.hash === target) handleHashRoute();
+      else location.hash = target;
+    };
   });
 }
 
 el("histSearch").addEventListener("input", renderHistoryGames);
+
+function renderHistoryDetailHead() {
+  const game = historyGame;
+  if (!game) return;
+  el("historyDetailHead").innerHTML =
+    (game.icon ? '<img class="icon" src="' + escapeHtml(game.icon) + '" alt="" onerror="this.remove()">' : '<div class="icon-ph">' + escapeHtml((displayGameName(game.name) || "?")[0]) + '</div>')
+    + '<div><h2>' + escapeHtml(displayGameName(game.name)) + '</h2><div class="sub">App ID: ' + (game.appIds || []).join(" / ") + '</div></div>';
+  el("historyDetailMeta").textContent = "加载历史…";
+}
+
+function openHistoryDetail(key) {
+  const game = (overviewData?.games || []).find((g) => g.key === key);
+  if (!game) {
+    if (location.hash !== "#history") location.hash = "history";
+    return;
+  }
+  historyGame = game;
+  historyData = null;
+  historyCountry = "ALL";
+  showView("history-detail");
+  renderHistoryDetailHead();
+  requestAnimationFrame(() => window.scrollTo({ left: 0, top: 0, behavior: "auto" }));
+  loadHistoryPage(game.key);
+}
 
 async function loadHistoryPage(key) {
   const wrap = el("histTimeline");
@@ -1729,13 +1837,57 @@ async function loadHistoryPage(key) {
   } catch (e) {
     historyData = { error: String(e), batches: [] };
   }
+  renderHistoryCountryFilter();
   renderHistoryTimeline();
+}
+
+function historyVisibleItems(batch) {
+  const items = batch?.items || [];
+  if (historyCountry === "ALL") return items;
+  return items.map((item) => ({
+    ...item,
+    countries: (item.countries || []).filter((country) => country.country === historyCountry),
+  })).filter((item) => item.countries.length);
+}
+
+function renderHistoryCountryFilter() {
+  const wrap = el("historyCountryChips");
+  if (!wrap) return;
+  const counts = new Map();
+  let allCount = 0;
+  for (const batch of historyData?.batches || []) {
+    for (const item of batch.items || []) {
+      allCount += 1;
+      for (const country of item.countries || []) {
+        counts.set(country.country, (counts.get(country.country) || 0) + 1);
+      }
+    }
+  }
+  const codes = [...counts.keys()].sort((a, b) => {
+    const countDiff = (counts.get(b) || 0) - (counts.get(a) || 0);
+    if (countDiff) return countDiff;
+    if (a === "CN") return -1;
+    if (b === "CN") return 1;
+    return a.localeCompare(b);
+  });
+  const button = (code, label, count) => '<button class="cc hit' + (historyCountry === code ? " active" : "") + '" data-history-country="' + code + '">' + label + '<span class="n">' + count + '</span></button>';
+  wrap.innerHTML = button("ALL", "全部国家", allCount) + codes.map((code) => {
+    const country = COUNTRIES.find((item) => item.code === code);
+    return button(code, country?.localName || code, counts.get(code) || 0);
+  }).join("");
+  wrap.querySelectorAll("button[data-history-country]").forEach((btn) => {
+    btn.onclick = () => {
+      historyCountry = btn.dataset.historyCountry;
+      wrap.querySelectorAll("button[data-history-country]").forEach((item) => item.classList.toggle("active", item.dataset.historyCountry === historyCountry));
+      renderHistoryTimeline();
+    };
+  });
 }
 
 function renderHistoryCards(batch) {
   let html = "";
   const countryGroups = new Map(); // country -> [{item, position}]
-  for (const it of batch.items) {
+  for (const it of historyVisibleItems(batch)) {
     for (const c of it.countries) {
       if (!countryGroups.has(c.country)) countryGroups.set(c.country, []);
       countryGroups.get(c.country).push({ item: it, position: c.position });
@@ -1753,8 +1905,7 @@ function renderHistoryCards(batch) {
     for (const { item: it, position } of list) {
       html += '<div class="card"' + (it.historyStatus === "ongoing" ? ' style="opacity:.72;"' : '') + '>'
         + coverBlock(it, '<span class="rank ' + (it.page === "today" ? "today" : "games") + '">' + (it.page === "today" ? "Today" : "Games") + ' #' + (position || "") + '</span>')
-        + '<div class="body"><div class="txt"><div class="title">' + escapeHtml(it.sectionTitle || it.title || "") + '</div>'
-        + '<div class="sub">' + escapeHtml(it.subtitle || it.sectionSubtitle || "") + '</div>'
+        + '<div class="body"><div class="txt">' + placementTextBlock(it)
         + (it.historyStatus === "new" ? '<span class="badge" style="background:rgba(22,163,74,.1);color:var(--ok);border-color:rgba(22,163,74,.25);">✦ 本次新出现</span>' : '<span class="badge" style="background:var(--panel-soft);color:var(--muted);">上次已有</span>')
         + '</div></div></div>';
     }
@@ -1859,7 +2010,7 @@ function renderHistoryTimeline() {
   const batches = historyData?.batches || [];
   if (!batches.length) {
     wrap.innerHTML = '<div class="empty">暂无历史快照（从部署后开始积累）</div>';
-    el("meta4").textContent = (historyData?.name || "") + " · 共 0 个统计周期";
+    el("historyDetailMeta").textContent = (historyData?.name || "") + " · 共 0 个统计周期";
     return;
   }
   const weeks = groupBatchesByWeek(batches);
@@ -1870,19 +2021,20 @@ function renderHistoryTimeline() {
   let html = "";
   weeks.forEach((week, idx) => {
     const collapsed = idx > 0; // 最新一周默认展开
-    const newCount = week.items.filter((it) => it.historyStatus === "new").length;
+    const visibleItems = historyVisibleItems(week);
+    const newCount = visibleItems.filter((it) => it.historyStatus === "new").length;
     html += '<div class="section" style="margin-top:26px;">'
       + '<div class="section-head" style="cursor:pointer;" onclick="toggleWeek(this)">'
       + '<div class="week-title" style="font-size:20px;font-weight:700;color:var(--text);">' + (collapsed ? "▸" : "▾") + ' ' + weekNumberLabel(week.weekStart) + '（' + weekRangeLabel(week.weekStart) + '）' + (collapsed ? '<span style="font-size:13px;color:var(--muted);font-weight:500;">（点击展开）</span>' : '') + '</div>'
-      + '<div style="font-size:13px;color:var(--muted);margin-top:4px;font-weight:500;padding-left:20px;">' + week.items.length + ' 个展位（新 ' + newCount + '）</div><span class="line"></span>'
-      + '<div style="font-size:12px;color:var(--muted);margin-top:2px;">采集日期：' + (week.captures.length ? week.captures.join(" / ") : "暂无") + '</div></div>'
+      + '<div style="font-size:13px;color:var(--muted);margin-top:4px;font-weight:500;padding-left:20px;">' + visibleItems.length + ' 个展位（新 ' + newCount + '）</div><span class="line"></span>'
+      + '</div>'
       + '<div class="week-body" style="display:' + (collapsed ? "none" : "") + ';">'
       + renderHistoryCards(week)
-      + (week.items.length ? "" : '<div class="empty">本周末开始采集，等自动采集入库。</div>')
+      + (visibleItems.length ? "" : '<div class="empty">' + (historyCountry === "ALL" ? "本周末开始采集，等自动采集入库。" : "该国家本周暂无上榜展位。") + '</div>')
       + '</div></div>';
   });
   wrap.innerHTML = html;
-  el("meta4").textContent = (historyData?.name || "") + " · 共 " + weeks.length + " 个统计周期 · 默认展开最新一周";
+  el("historyDetailMeta").textContent = (historyData?.name || "") + " · 共 " + weeks.length + " 个统计周期 · 默认展开最新一周";
 }
 
 function toggleWeek(headEl) {
@@ -1915,34 +2067,41 @@ if (!STATIC_MODE) {
 }
 
 showView("games");
-// URL hash 路由：#all / #changes / #history / #game=<key>
-(function () {
-  const hash = decodeURIComponent(location.hash || "").replace("#", "");
+// URL hash 路由：#history / #history-game=<key> / #game=<key>
+function hashRouteValue() {
+  const raw = String(location.hash || "").replace(/^#/, "");
+  try { return decodeURIComponent(raw); } catch { return raw; }
+}
+function handleHashRoute() {
+  const hash = hashRouteValue();
   if (hash === "history") {
+    historyGame = null;
+    historyData = null;
     showView("history");
-    const ensure = overviewData ? Promise.resolve() : loadOverview(false);
-    ensure.then(() => {
-      renderHistoryGames();
-      const first = historyGame && (overviewData?.games || []).some((g) => g.key === historyGame.key) ? historyGame : (overviewData?.games || []).find((g) => g.total > 0);
-      if (first) { historyGame = first; renderHistoryGames(); loadHistoryPage(first.key); }
-    });
+    if (overviewData) renderHistoryGames();
+    return;
   }
-  else if (hash.startsWith("game=")) {
+  if (hash.startsWith("history-game=")) {
+    if (overviewData) openHistoryDetail(hash.slice("history-game=".length));
+    return;
+  }
+  if (hash.startsWith("game=")) {
     const key = hash.slice(5);
-    const tryOpen = () => {
-      const g = (overviewData?.games || []).find((x) => x.key === key);
-      if (g) openGame(key); else setTimeout(tryOpen, 500);
-    };
-    if (overviewData) tryOpen(); else loadOverview(false).then(tryOpen);
+    const game = (overviewData?.games || []).find((item) => item.key === key);
+    if (game) openGame(key);
+    return;
   }
-})();
+  showView("games");
+}
+window.addEventListener("hashchange", handleHashRoute);
 if (STATIC_MODE) {
-  loadOverview(false);
+  loadOverview(false).then(handleHashRoute);
 } else if (SNAPSHOT && SNAPSHOT.games && SNAPSHOT.games.length) {
   overviewData = SNAPSHOT;
   renderGames();
+  handleHashRoute();
 } else {
-  loadOverview(false);
+  loadOverview(false).then(handleHashRoute);
 }
 if (!STATIC_MODE) setInterval(() => { if (overviewData) loadOverview(false); }, 60 * 60 * 1000); // 在线 Worker 模式页面只读刷新
 </script>
