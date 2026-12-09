@@ -1306,7 +1306,8 @@ export function renderPage(snapshot, options = {}) {
     display: inline-flex; align-items: center; gap: 6px; color: var(--text);
     background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
     font-size: 13px; font-weight: 600; cursor: pointer; padding: 8px 18px; margin-top: 14px;
-    box-shadow: var(--shadow); transition: all .18s;
+    position: relative; z-index: 2; touch-action: manipulation; user-select: none;
+    -webkit-tap-highlight-color: transparent; box-shadow: var(--shadow); transition: all .18s;
   }
   .back:hover { color: var(--accent); border-color: rgba(61,110,247,.45); transform: translateY(-1px); }
   .detail-head { display: flex; align-items: center; gap: 16px; margin: 12px 0 4px; }
@@ -1495,8 +1496,15 @@ function showView(view) {
 
 el("viewGames").onclick = () => { showView(currentGame ? "detail" : "games"); if (!overviewData) loadOverview(false); };
 el("viewHistory").onclick = () => { showView("history"); renderHistoryGames(); if (historyGame) loadHistoryPage(historyGame.key); };
-el("homeBtn").onclick = () => { currentGame = null; showView("games"); };
-el("backBtn").onclick = () => { currentGame = null; showView("games"); };
+function returnToGameList(event) {
+  event?.preventDefault();
+  event?.stopPropagation();
+  currentGame = null;
+  showView("games");
+  requestAnimationFrame(() => window.scrollTo({ left: 0, top: 0, behavior: "auto" }));
+}
+el("homeBtn").onclick = returnToGameList;
+el("backBtn").addEventListener("click", returnToGameList);
 
 // ---------- 游戏列表 ----------
 async function loadOverview(force) {
