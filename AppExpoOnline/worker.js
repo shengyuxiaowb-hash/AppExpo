@@ -1038,10 +1038,10 @@ async function loadSnapshotsLegacy(kv) {
   snaps.sort((a, b) => b.date.localeCompare(a.date));
   return snaps;
 }
-function classifyItems(items, history) {
+function classifyItems(items, historyByCountry, countryCode) {
   const currentWeek = isoWeekOf(localDateStr());
+  const history = countryCode ? historyByCountry?.get(countryCode) || /* @__PURE__ */ new Map() : historyByCountry || /* @__PURE__ */ new Map();
   const weeks = [...history.keys()].sort();
-  const lastWeek = weeks.length >= 1 ? weeks[weeks.length - 1] : null;
   const prevWeeks = weeks.filter((w) => w < currentWeek);
   const prevWeek = prevWeeks.length ? prevWeeks[prevWeeks.length - 1] : null;
   const seenEver = /* @__PURE__ */ new Set();
@@ -1508,6 +1508,28 @@ async function readOverviewVersion(kv) {
     return "";
   }
 }
+function buildHistoryByCountry(snaps, currentWeek) {
+  const history = /* @__PURE__ */ new Map();
+  for (const snap of snaps) {
+    const week = snap.week || isoWeekOf(snap.date);
+    if (!snap.country || week === currentWeek) continue;
+    if (!history.has(snap.country)) history.set(snap.country, /* @__PURE__ */ new Map());
+    const countryHistory = history.get(snap.country);
+    if (!countryHistory.has(week)) countryHistory.set(week, /* @__PURE__ */ new Set());
+    for (const key of snap.keys || []) countryHistory.get(week).add(key);
+  }
+  return history;
+}
+function mergeWeeklyItemsByCountry(snaps, currentWeek) {
+  const weeklyByCountry = /* @__PURE__ */ new Map();
+  const currentWeekSnaps = snaps.filter((snap) => (snap.week || isoWeekOf(snap.date)) === currentWeek).sort((a, b) => a.date.localeCompare(b.date));
+  for (const snap of currentWeekSnaps) {
+    if (!weeklyByCountry.has(snap.country)) weeklyByCountry.set(snap.country, /* @__PURE__ */ new Map());
+    const items = weeklyByCountry.get(snap.country);
+    for (const item of snap.items || []) items.set(placementKey(item), item);
+  }
+  return weeklyByCountry;
+}
 async function buildOverview(kv = null, force = false) {
   const version = await readOverviewVersion(kv);
   if (!force && version && overviewCache && overviewCache.version === version && Date.now() - overviewCache.at < OVERVIEW_TTL_MS) {
@@ -1515,20 +1537,8 @@ async function buildOverview(kv = null, force = false) {
   }
   const snaps = await loadAllSnapshots(kv);
   const currentWeek = isoWeekOf(localDateStr());
-  const history = /* @__PURE__ */ new Map();
-  for (const s of snaps) {
-    const week = s.week || isoWeekOf(s.date);
-    if (week === currentWeek) continue;
-    if (!history.has(week)) history.set(week, /* @__PURE__ */ new Set());
-    for (const key of s.keys || []) history.get(week).add(key);
-  }
-  const weeklyByCountry = /* @__PURE__ */ new Map();
-  const currentWeekSnaps = snaps.filter((s) => (s.week || isoWeekOf(s.date)) === currentWeek).sort((a, b) => a.date.localeCompare(b.date));
-  for (const snap of currentWeekSnaps) {
-    if (!weeklyByCountry.has(snap.country)) weeklyByCountry.set(snap.country, /* @__PURE__ */ new Map());
-    const items = weeklyByCountry.get(snap.country);
-    for (const item of snap.items || []) items.set(placementKey(item), item);
-  }
+  const history = buildHistoryByCountry(snaps, currentWeek);
+  const weeklyByCountry = mergeWeeklyItemsByCountry(snaps, currentWeek);
   const byId = /* @__PURE__ */ new Map();
   for (const game of games_default) {
     const ids = (game.appIds || []).map(String);
@@ -1540,7 +1550,7 @@ async function buildOverview(kv = null, force = false) {
   }
   for (const [code, itemMap] of weeklyByCountry.entries()) {
     const items = markWhitelist([...itemMap.values()]);
-    for (const item of classifyItems(items, history)) {
+    for (const item of classifyItems(items, history, code)) {
       if (!item.whitelisted) continue;
       const entry = games.get(
         (games_default.find((g) => (g.appIds || []).map(String).includes(String(item.id))) || {}).key || ""
@@ -2576,12 +2586,16 @@ var worker_source_default = {
         return handleJson(result);
       }
       const snaps = await loadAllSnapshots(kv);
-      const latest = snaps.find((s) => s.country === code);
-      const items = markWhitelist(latest ? latest.items : []).map((item) => ({
+      const currentWeek = isoWeekOf(localDateStr());
+      const history = buildHistoryByCountry(snaps, currentWeek);
+      const weeklyByCountry = mergeWeeklyItemsByCountry(snaps, currentWeek);
+      const weeklyItems = [...weeklyByCountry.get(code)?.values() || []];
+      const currentWeekDates = snaps.filter((snap) => snap.country === code && (snap.week || isoWeekOf(snap.date)) === currentWeek).map((snap) => snap.date).sort();
+      const items = classifyItems(markWhitelist(weeklyItems), history, code).map((item) => ({
         ...item,
         appIcon: item.appIcon || bundledIconForAppId(item.id)
       }));
-      return handleJson({ at: Date.now(), items, error: "", country: code, cached: true, date: latest?.date || "" });
+      return handleJson({ at: Date.now(), items, error: "", country: code, cached: true, date: currentWeekDates.at(-1) || "" });
     }
     if (path === "/api/collect") {
       const force = url.searchParams.get("force") === "1";

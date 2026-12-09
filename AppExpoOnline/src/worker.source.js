@@ -378,10 +378,10 @@ export async function loadSnapshotsLegacy(kv) {
   return snaps;
 }
 
-function classifyItems(items, history) {
+function classifyItems(items, historyByCountry, countryCode) {
   const currentWeek = isoWeekOf(localDateStr());
+  const history = countryCode ? (historyByCountry?.get(countryCode) || new Map()) : (historyByCountry || new Map());
   const weeks = [...history.keys()].sort();
-  const lastWeek = weeks.length >= 1 ? weeks[weeks.length - 1] : null;
   // 上一个自然周：历史里除本周以外最近的那个周
   const prevWeeks = weeks.filter((w) => w < currentWeek);
   const prevWeek = prevWeeks.length ? prevWeeks[prevWeeks.length - 1] : null;
@@ -899,6 +899,32 @@ async function readOverviewVersion(kv) {
   }
 }
 
+function buildHistoryByCountry(snaps, currentWeek) {
+  const history = new Map();
+  for (const snap of snaps) {
+    const week = snap.week || isoWeekOf(snap.date);
+    if (!snap.country || week === currentWeek) continue;
+    if (!history.has(snap.country)) history.set(snap.country, new Map());
+    const countryHistory = history.get(snap.country);
+    if (!countryHistory.has(week)) countryHistory.set(week, new Set());
+    for (const key of snap.keys || []) countryHistory.get(week).add(key);
+  }
+  return history;
+}
+
+function mergeWeeklyItemsByCountry(snaps, currentWeek) {
+  const weeklyByCountry = new Map();
+  const currentWeekSnaps = snaps
+    .filter((snap) => (snap.week || isoWeekOf(snap.date)) === currentWeek)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const snap of currentWeekSnaps) {
+    if (!weeklyByCountry.has(snap.country)) weeklyByCountry.set(snap.country, new Map());
+    const items = weeklyByCountry.get(snap.country);
+    for (const item of snap.items || []) items.set(placementKey(item), item);
+  }
+  return weeklyByCountry;
+}
+
 async function buildOverview(kv = null, force = false) {
   const version = await readOverviewVersion(kv);
   if (!force && version && overviewCache && overviewCache.version === version && Date.now() - overviewCache.at < OVERVIEW_TTL_MS) {
@@ -906,25 +932,8 @@ async function buildOverview(kv = null, force = false) {
   }
   const snaps = await loadAllSnapshots(kv);
   const currentWeek = isoWeekOf(localDateStr());
-  // 历史周（用于 新上榜/回归/持续 判断）：排除本周全部快照。
-  const history = new Map();
-  for (const s of snaps) {
-    const week = s.week || isoWeekOf(s.date);
-    if (week === currentWeek) continue;
-    if (!history.has(week)) history.set(week, new Set());
-    for (const key of s.keys || []) history.get(week).add(key);
-  }
-  // 本周上榜按周一到周日汇总：同一国家、同一展位只保留一条，
-  // 后采集日期的记录用于更新展示字段；后续采集缺失不会删除前面已记录的展位。
-  const weeklyByCountry = new Map();
-  const currentWeekSnaps = snaps
-    .filter((s) => (s.week || isoWeekOf(s.date)) === currentWeek)
-    .sort((a, b) => a.date.localeCompare(b.date));
-  for (const snap of currentWeekSnaps) {
-    if (!weeklyByCountry.has(snap.country)) weeklyByCountry.set(snap.country, new Map());
-    const items = weeklyByCountry.get(snap.country);
-    for (const item of snap.items || []) items.set(placementKey(item), item);
-  }
+  const history = buildHistoryByCountry(snaps, currentWeek);
+  const weeklyByCountry = mergeWeeklyItemsByCountry(snaps, currentWeek);
   const byId = new Map();
   for (const game of GAMES) {
     const ids = (game.appIds || []).map(String);
@@ -936,7 +945,7 @@ async function buildOverview(kv = null, force = false) {
   }
   for (const [code, itemMap] of weeklyByCountry.entries()) {
     const items = markWhitelist([...itemMap.values()]);
-    for (const item of classifyItems(items, history)) {
+    for (const item of classifyItems(items, history, code)) {
       if (!item.whitelisted) continue;
       const entry = games.get(
         (GAMES.find((g) => (g.appIds || []).map(String).includes(String(item.id))) || {}).key || ""
@@ -1979,14 +1988,21 @@ export default {
         const result = await captureCountry(code, true, kv);
         return handleJson(result);
       }
-      // 默认读合并快照（data.js 基线 + KV 最新）
+      // 默认读取本周周一到周日的合并快照，状态与总览使用同一套国家维度判断。
       const snaps = await loadAllSnapshots(kv);
-      const latest = snaps.find((s) => s.country === code);
-      const items = markWhitelist(latest ? latest.items : []).map((item) => ({
+      const currentWeek = isoWeekOf(localDateStr());
+      const history = buildHistoryByCountry(snaps, currentWeek);
+      const weeklyByCountry = mergeWeeklyItemsByCountry(snaps, currentWeek);
+      const weeklyItems = [...(weeklyByCountry.get(code)?.values() || [])];
+      const currentWeekDates = snaps
+        .filter((snap) => snap.country === code && (snap.week || isoWeekOf(snap.date)) === currentWeek)
+        .map((snap) => snap.date)
+        .sort();
+      const items = classifyItems(markWhitelist(weeklyItems), history, code).map((item) => ({
         ...item,
         appIcon: item.appIcon || bundledIconForAppId(item.id),
       }));
-      return handleJson({ at: Date.now(), items, error: "", country: code, cached: true, date: latest?.date || "" });
+      return handleJson({ at: Date.now(), items, error: "", country: code, cached: true, date: currentWeekDates.at(-1) || "" });
     }
 
     if (path === "/api/collect") {
