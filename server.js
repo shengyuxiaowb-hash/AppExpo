@@ -47,6 +47,8 @@ const KNOWN_CHINESE_GAME_NAMES = {
   "6451019582": "铃兰之剑",
   "1563750315": "香肠派对",
   "1593130084": "火炬之光：无限",
+  "6757844482": "黑漆漆",
+  "6797768136": "黑漆漆",
   "1579850555": "派对之星",
   "6503228738": "出发吧麦芬",
   "6503232968": "出发吧麦芬",
@@ -67,7 +69,9 @@ const KNOWN_CHINESE_GAME_NAMES = {
   "blueprotocolstarresonance": "蓝色协议：星之共鸣",
   "swordofconvallaria": "铃兰之剑",
   "sausageman": "香肠派对",
-  "torchlightinfinite": "火炬之光：无限"
+  "torchlightinfinite": "火炬之光：无限",
+  darkphobia: "黑漆漆",
+  heiqiqi: "黑漆漆"
 };
 
 const STATIC_GAMES_BY_COUNTRY = {
@@ -80,7 +84,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["1563750315", "Sausage Man", "香肠派对"],
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
-    ["1593130084", "Torchlight: Infinite", "火炬之光：无限"]
+    ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   JP: [
     ["6461049770", "鈴蘭の剣", "铃兰之剑"],
@@ -92,7 +97,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["1563750315", "ソーセージマン", "香肠派对"],
     ["1593130084", "トーチライト：インフィニティ", "火炬之光：无限"],
     ["6746151928", "ハートピアスローライフ", "心动小镇"],
-    ["1579850555", "フラッシュパーティー", "派对之星"]
+    ["1579850555", "フラッシュパーティー", "派对之星"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   KR: [
     ["6746151928", "두근두근타운", "心动小镇"],
@@ -107,7 +113,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
     ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
-    ["1579850555", "Flash Party", "派对之星"]
+    ["1579850555", "Flash Party", "派对之星"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   GB: [
     ["6737684676", "Etheria: Restart", "伊瑟"],
@@ -119,7 +126,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["1563750315", "Sausage Man", "香肠派对"],
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
-    ["1593130084", "Torchlight: Infinite", "火炬之光：无限"]
+    ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   TW: [
     ["6746151928", "心動小鎮", "心动小镇"],
@@ -129,7 +137,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["1563750315", "香腸派對", "香肠派对"],
     ["1593130084", "火炬之光：無限", "火炬之光：无限"],
     ["1602814337", "T3 Arena", ""],
-    ["1579850555", "Flash Party", "派对之星"]
+    ["1579850555", "Flash Party", "派对之星"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   HK: [
     ["6746151928", "心動小鎮", "心动小镇"],
@@ -139,7 +148,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["1563750315", "香腸派對", "香肠派对"],
     ["1593130084", "火炬之光：無限", "火炬之光：无限"],
     ["1602814337", "T3 Arena", ""],
-    ["1579850555", "Flash Party", "派对之星"]
+    ["1579850555", "Flash Party", "派对之星"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   SG: [
     ["6737684676", "Etheria: Restart", "伊瑟"],
@@ -150,7 +160,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["1563750315", "Sausage Man", "香肠派对"],
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
-    ["1593130084", "Torchlight: Infinite", "火炬之光：无限"]
+    ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   DE: [
     ["6737684676", "Etheria: Restart", "伊瑟"],
@@ -162,7 +173,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["1563750315", "Sausage Man", "香肠派对"],
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
-    ["1593130084", "Torchlight: Infinite", "火炬之光：无限"]
+    ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   FR: [
     ["6737684676", "Etheria: Restart", "伊瑟"],
@@ -174,7 +186,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["1563750315", "Sausage Man", "香肠派对"],
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
-    ["1593130084", "Torchlight: Infinite", "火炬之光：无限"]
+    ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   IN: [
     ["6737684676", "Etheria: Restart", "伊瑟"],
@@ -185,7 +198,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
     ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
-    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"]
+    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   BR: [
     ["6737684676", "Etheria: Restart", "伊瑟"],
@@ -196,7 +210,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
     ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
-    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"]
+    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   MX: [
     ["6737684676", "Etheria: Restart", "伊瑟"],
@@ -207,7 +222,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
     ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
-    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"]
+    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   SA: [
     ["6737684676", "Etheria: Restart", "伊瑟"],
@@ -218,7 +234,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
     ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
-    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"]
+    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   AU: [
     ["6737684676", "Etheria: Restart", "伊瑟"],
@@ -229,7 +246,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
     ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
-    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"]
+    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   NZ: [
     ["6737684676", "Etheria: Restart", "伊瑟"],
@@ -240,7 +258,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
     ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
-    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"]
+    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   ZA: [
     ["6737684676", "Etheria: Restart", "伊瑟"],
@@ -251,7 +270,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["6451019582", "Sword of Convallaria", "铃兰之剑"],
     ["1602814337", "T3 Arena", ""],
     ["1593130084", "Torchlight: Infinite", "火炬之光：无限"],
-    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"]
+    ["1473544990", "Ulala: Idle Adventure", "不休的乌拉拉"],
+    ["6797768136", "Darkphobia", "黑漆漆"]
   ],
   CN: [
     ["1271620263", "艾希 - ICEY", ""],
@@ -294,7 +314,8 @@ const STATIC_GAMES_BY_COUNTRY = {
     ["6466390901", "旋转音律 Rotaeno", ""],
     ["1454750038", "寻找天堂", ""],
     ["6670430491", "伊瑟", ""],
-    ["6472240184", "竹马胭脂铺", ""]
+    ["6472240184", "竹马胭脂铺", ""],
+    ["6757844482", "黑漆漆", "黑漆漆"]
   ]
 };
 
