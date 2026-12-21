@@ -1475,7 +1475,7 @@ const STATIC_MODE = ${staticMode ? "true" : "false"};
 const STATIC_DATA_URL = ${JSON.stringify(staticDataUrl)};
 let currentGame = null;
 let currentCountry = "CN";
-let currentStatusFilter = "new";
+let currentStatusFilter = "all";
 let detailItems = [];
 let overviewData = null;
 let staticData = null;
@@ -1629,7 +1629,7 @@ function openGame(key) {
   currentGame = (overviewData?.games || []).find((g) => g.key === key);
   if (!currentGame) return;
   currentCountry = "ALL";
-  currentStatusFilter = "new";
+  currentStatusFilter = "all";
   detailItems = [];
   showView("detail");
   const hits = Object.keys(currentGame.countries || {});
@@ -1682,6 +1682,7 @@ function renderStatusFilter(items) {
   const newCount = items.filter(isNewThisWeek).length;
   const ongoingCount = items.filter((item) => item.status === "ongoing").length;
   const options = [
+    ["all", "本周全部", items.length],
     ["new", "本周上新", newCount],
     ["ongoing", "上周已有", ongoingCount],
   ];
@@ -1700,11 +1701,16 @@ function renderStatusFilter(items) {
 function renderDetailCards() {
   const wrap = el("detailCards");
   const items = detailItems.filter((item) => {
+    if (currentStatusFilter === "all") return true;
     return currentStatusFilter === "new" ? isNewThisWeek(item) : item.status === "ongoing";
   });
   if (!items.length) {
     const countryLabel = currentCountry === "ALL" ? "全部国家" : currentCountry + "区";
-    const filterLabel = currentStatusFilter === "ongoing" ? "上周已有" : "本周上新";
+    const filterLabel = currentStatusFilter === "all"
+      ? "本周全部"
+      : currentStatusFilter === "ongoing"
+        ? "上周已有"
+        : "本周上新";
     wrap.innerHTML = '<div class="empty">' + countryLabel + '暂无“' + filterLabel + '”展位，可切换其他筛选。</div>';
     return;
   }

@@ -2086,7 +2086,7 @@ const STATIC_MODE = ${staticMode ? "true" : "false"};
 const STATIC_DATA_URL = ${JSON.stringify(staticDataUrl)};
 let currentGame = null;
 let currentCountry = "CN";
-let currentStatusFilter = "new";
+let currentStatusFilter = "all";
 let detailItems = [];
 let overviewData = null;
 let staticData = null;
@@ -2240,7 +2240,7 @@ function openGame(key) {
   currentGame = (overviewData?.games || []).find((g) => g.key === key);
   if (!currentGame) return;
   currentCountry = "ALL";
-  currentStatusFilter = "new";
+  currentStatusFilter = "all";
   detailItems = [];
   showView("detail");
   const hits = Object.keys(currentGame.countries || {});
@@ -2293,6 +2293,7 @@ function renderStatusFilter(items) {
   const newCount = items.filter(isNewThisWeek).length;
   const ongoingCount = items.filter((item) => item.status === "ongoing").length;
   const options = [
+    ["all", "\u672C\u5468\u5168\u90E8", items.length],
     ["new", "\u672C\u5468\u4E0A\u65B0", newCount],
     ["ongoing", "\u4E0A\u5468\u5DF2\u6709", ongoingCount],
   ];
@@ -2311,11 +2312,16 @@ function renderStatusFilter(items) {
 function renderDetailCards() {
   const wrap = el("detailCards");
   const items = detailItems.filter((item) => {
+    if (currentStatusFilter === "all") return true;
     return currentStatusFilter === "new" ? isNewThisWeek(item) : item.status === "ongoing";
   });
   if (!items.length) {
     const countryLabel = currentCountry === "ALL" ? "\u5168\u90E8\u56FD\u5BB6" : currentCountry + "\u533A";
-    const filterLabel = currentStatusFilter === "ongoing" ? "\u4E0A\u5468\u5DF2\u6709" : "\u672C\u5468\u4E0A\u65B0";
+    const filterLabel = currentStatusFilter === "all"
+      ? "\u672C\u5468\u5168\u90E8"
+      : currentStatusFilter === "ongoing"
+        ? "\u4E0A\u5468\u5DF2\u6709"
+        : "\u672C\u5468\u4E0A\u65B0";
     wrap.innerHTML = '<div class="empty">' + countryLabel + '\u6682\u65E0\u201C' + filterLabel + '\u201D\u5C55\u4F4D\uFF0C\u53EF\u5207\u6362\u5176\u4ED6\u7B5B\u9009\u3002</div>';
     return;
   }
