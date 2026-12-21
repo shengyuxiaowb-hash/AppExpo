@@ -1580,7 +1580,7 @@ async function loadOverview(force) {
 function currentGameList() {
   const keyword = el("search").value.trim().toLowerCase();
   return (overviewData?.games || [])
-    .filter((g) => g.newTotal > 0)
+    .filter((g) => g.total > 0)
     .filter((g) => !keyword || [g.name, ...g.appIds].join(" ").toLowerCase().includes(keyword));
 }
 
@@ -1603,7 +1603,8 @@ function renderGames() {
     return;
   }
   const newGames = games.filter((g) => g.newTotal > 0);
-  el("meta").textContent = "本周有新增展位的游戏：" + newGames.length + " 个"
+  el("meta").textContent = "本周上榜游戏：" + games.length + " 个"
+    + (newGames.length ? " · 新增展位的游戏：" + newGames.length + " 个" : "")
     + " · 更新于 " + new Date(overviewData.at).toLocaleString();
   wrap.innerHTML = '<div class="games-grid">' + games.map((g) => {
     const isNew = g.newTotal > 0;
@@ -2066,6 +2067,8 @@ if (!STATIC_MODE) {
   };
 }
 
+// 刷新页面时回到首页；页面内点击历史/详情仍通过 hash 正常导航。
+if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
 showView("games");
 // URL hash 路由：#history / #history-game=<key> / #game=<key>
 function hashRouteValue() {
