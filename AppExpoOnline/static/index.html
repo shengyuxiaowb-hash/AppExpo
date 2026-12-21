@@ -335,19 +335,19 @@ function renderGames() {
     return;
   }
   const newGames = games.filter((g) => g.newTotal > 0);
-  el("meta").textContent = "本周上榜游戏：" + games.length + " 个"
-    + (newGames.length ? " · 新增展位的游戏：" + newGames.length + " 个" : "")
+  el("meta").textContent = "本周全部上榜游戏：" + games.length + " 个"
+    + " · 新增展位的游戏：" + newGames.length + " 个"
     + " · 更新于 " + new Date(overviewData.at).toLocaleString();
   wrap.innerHTML = '<div class="games-grid">' + games.map((g) => {
     const isNew = g.newTotal > 0;
-    return '<div class="game-card' + (isNew ? " featured" : " zero") + '" data-key="' + escapeHtml(g.key) + '">'
+    return '<div class="game-card' + (isNew ? " featured" : "") + '" data-key="' + escapeHtml(g.key) + '">'
       + '<div class="game-top">'
       + (g.icon ? '<img class="icon" loading="lazy" src="' + g.icon + '" alt="" onerror="this.remove()">' : '<div class="icon-ph">' + escapeHtml((displayGameName(g.name) || "?")[0]) + '</div>')
       + '<div><div class="name game-name">' + escapeHtml(displayGameName(g.name)) + '</div>'
       + '<div class="hit-count">'
             + (g.total === 0
         ? '<b>0</b> 个展位 · 本周未上榜'
-        : '共采集到 <b>' + g.total + '</b> 个' + (g.newTotal ? '<br>新增 <b>' + g.newTotal + '</b> 个' : ''))
+        : '本周上榜 <b>' + g.total + '</b> 个展位<br>本周新增 <b>' + g.newTotal + '</b> 个')
       + '</div></div></div>'
       + '</div>';
   }).join("") + '</div>';
@@ -689,8 +689,11 @@ if (!STATIC_MODE) {
   };
 }
 
-// 刷新页面时回到首页；页面内点击历史/详情仍通过 hash 正常导航。
-if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+// 浏览器刷新时回到首页；页面内点击历史/详情仍通过 hash 正常导航。
+const navigationEntry = performance.getEntriesByType("navigation")[0];
+if (navigationEntry?.type === "reload" && location.hash) {
+  history.replaceState(history.state, "", location.pathname + location.search);
+}
 showView("games");
 // URL hash 路由：#all / #changes / #history / #game=<key>
 (function () {

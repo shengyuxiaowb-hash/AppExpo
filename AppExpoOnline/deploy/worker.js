@@ -2214,19 +2214,19 @@ function renderGames() {
     return;
   }
   const newGames = games.filter((g) => g.newTotal > 0);
-  el("meta").textContent = "\u672C\u5468\u4E0A\u699C\u6E38\u620F\uFF1A" + games.length + " \u4E2A"
-    + (newGames.length ? " \xB7 \u65B0\u589E\u5C55\u4F4D\u7684\u6E38\u620F\uFF1A" + newGames.length + " \u4E2A" : "")
+  el("meta").textContent = "\u672C\u5468\u5168\u90E8\u4E0A\u699C\u6E38\u620F\uFF1A" + games.length + " \u4E2A"
+    + " \xB7 \u65B0\u589E\u5C55\u4F4D\u7684\u6E38\u620F\uFF1A" + newGames.length + " \u4E2A"
     + " \xB7 \u66F4\u65B0\u4E8E " + new Date(overviewData.at).toLocaleString();
   wrap.innerHTML = '<div class="games-grid">' + games.map((g) => {
     const isNew = g.newTotal > 0;
-    return '<div class="game-card' + (isNew ? " featured" : " zero") + '" data-key="' + escapeHtml(g.key) + '">'
+    return '<div class="game-card' + (isNew ? " featured" : "") + '" data-key="' + escapeHtml(g.key) + '">'
       + '<div class="game-top">'
       + (g.icon ? '<img class="icon" loading="lazy" src="' + g.icon + '" alt="" onerror="this.remove()">' : '<div class="icon-ph">' + escapeHtml((displayGameName(g.name) || "?")[0]) + '</div>')
       + '<div><div class="name game-name">' + escapeHtml(displayGameName(g.name)) + '</div>'
       + '<div class="hit-count">'
             + (g.total === 0
         ? '<b>0</b> \u4E2A\u5C55\u4F4D \xB7 \u672C\u5468\u672A\u4E0A\u699C'
-        : '\u5171\u91C7\u96C6\u5230 <b>' + g.total + '</b> \u4E2A' + (g.newTotal ? '<br>\u65B0\u589E <b>' + g.newTotal + '</b> \u4E2A' : ''))
+        : '\u672C\u5468\u4E0A\u699C <b>' + g.total + '</b> \u4E2A\u5C55\u4F4D<br>\u672C\u5468\u65B0\u589E <b>' + g.newTotal + '</b> \u4E2A')
       + '</div></div></div>'
       + '</div>';
   }).join("") + '</div>';
@@ -2678,8 +2678,11 @@ if (!STATIC_MODE) {
   };
 }
 
-// \u5237\u65B0\u9875\u9762\u65F6\u56DE\u5230\u9996\u9875\uFF1B\u9875\u9762\u5185\u70B9\u51FB\u5386\u53F2\u002F\u8BE6\u60C5\u4ECD\u901A\u8FC7 hash \u6B63\u5E38\u5BFC\u822A\u3002
-if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+// \u6D4F\u89C8\u5668\u5237\u65B0\u65F6\u56DE\u5230\u9996\u9875\uFF1B\u9875\u9762\u5185\u70B9\u51FB\u5386\u53F2/\u8BE6\u60C5\u4ECD\u901A\u8FC7 hash \u6B63\u5E38\u5BFC\u822A\u3002
+const navigationEntry = performance.getEntriesByType("navigation")[0];
+if (navigationEntry?.type === "reload" && location.hash) {
+  history.replaceState(history.state, "", location.pathname + location.search);
+}
 showView("games");
 // URL hash \u8DEF\u7531\uFF1A#history / #history-game=<key> / #game=<key>
 function hashRouteValue() {
