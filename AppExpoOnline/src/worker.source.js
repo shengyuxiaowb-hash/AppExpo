@@ -149,6 +149,7 @@ function snapshotItem(item) {
     page: item.page, mediaMode: item.mediaMode, sectionTitle: item.sectionTitle, sectionSubtitle: item.sectionSubtitle,
     title: item.title, subtitle: item.subtitle, id: item.id, appTitle: item.appTitle, appSubtitle: item.appSubtitle,
     appIcon: item.appIcon, image: item.image, video: item.video || "", position: item.position, modulePosition: item.modulePosition,
+    capturedAt: item.capturedAt || "",
     whitelisted: Boolean(item.whitelisted), whitelistName: item.whitelistName || "",
   };
 }
@@ -164,7 +165,7 @@ function makeSnapshot(countryCode, items, date = localDateStr()) {
   };
 }
 
-async function saveSnapshot(kv, countryCode, items) {
+async function saveSnapshot(kv, countryCode, items, capturedAt = new Date().toISOString()) {
   if (!kv) return items || [];
   const date = localDateStr();
   const key = `snap:${countryCode}:${date}`;
@@ -179,6 +180,7 @@ async function saveSnapshot(kv, countryCode, items) {
     merged.set(id, {
       ...previous,
       ...item,
+      capturedAt: item.capturedAt || capturedAt || previous.capturedAt || "",
       appIcon: item.appIcon || previous.appIcon || "",
       image: item.image || previous.image || "",
       video: item.video || previous.video || "",
@@ -959,7 +961,7 @@ async function buildOverview(kv = null, force = false) {
         subtitle: item.subtitle, image: item.image, video: item.video || "", appIcon: item.appIcon, appTitle: item.appTitle || item.whitelistName || "",
         whitelistName: item.whitelistName || "", id: item.id,
         position: item.position, modulePosition: item.modulePosition, status: item.status || "new",
-        page: item.page,
+        page: item.page, capturedAt: item.capturedAt || "",
       });
       entry.total += 1;
       if (item.page === "today") entry.todayCount += 1; else entry.gamesCount += 1;
@@ -1177,6 +1179,7 @@ async function captureCountry(countryCode, force = false, kv = null) {
   if (existing) return existing;
   const task = (async () => {
     const result = { at: Date.now(), items: [], error: "", sources: {}, country: countryCode };
+    const capturedAt = new Date().toISOString();
     for (const page of ["games", "today"]) {
       let data = null;
       let source = "api";
@@ -1205,7 +1208,7 @@ async function captureCountry(countryCode, force = false, kv = null) {
         const pageItems = markWhitelist(webItems ? webItems : extractPlacements(data, page))
           .filter((item) => item.whitelisted);
         await hydrateItemIcons(kv, countryCode, pageItems);
-        result.items.push(...pageItems);
+        result.items.push(...pageItems.map((item) => ({ ...item, capturedAt })));
         result.sources[page] = { source, count: pageItems.length };
       } catch (parseError) {
         result.sources[page] = { source: "parse-failed", error: String(parseError?.message || parseError).slice(0, 160) };
@@ -1214,7 +1217,7 @@ async function captureCountry(countryCode, force = false, kv = null) {
     if (!result.error) result.error = "";
     result.items = classifyItems(result.items, await loadHistory(kv));
     // 同一天重复采集时只追加/更新，不删除之前已经成功记录的展位。
-    result.items = await saveSnapshot(kv, countryCode, result.items);
+    result.items = await saveSnapshot(kv, countryCode, result.items, capturedAt);
     cache.set(countryCode, result);
     return { ...result, cached: false };
   })();
@@ -1550,9 +1553,23 @@ function placementTextBlock(it) {
   const mainTitle = sectionTitle || activityTitle;
   const showActivityTitle = activityTitle && activityTitle !== sectionTitle;
   const showSubtitle = subtitle && subtitle !== activityTitle;
+  const capturedAt = formatCapturedAt(it.capturedAt);
   return '<div class="title">' + escapeHtml(mainTitle) + '</div>'
     + (showActivityTitle ? '<div class="sub activity-title">' + escapeHtml(activityTitle) + '</div>' : '')
-    + (showSubtitle ? '<div class="sub">' + escapeHtml(subtitle) + '</div>' : '');
+    + (showSubtitle ? '<div class="sub">' + escapeHtml(subtitle) + '</div>' : '')
+    + (capturedAt ? '<div class="sub capture-time">抓取时间：' + escapeHtml(capturedAt) + '</div>' : '');
+}
+function formatCapturedAt(value) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat("zh-CN", {
+      timeZone: "Asia/Shanghai", month: "numeric", day: "numeric",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }).format(date);
+  } catch {
+    return "";
+  }
 }
 function skeletonGames(n) {
   let html = '<div class="skel-grid">';
