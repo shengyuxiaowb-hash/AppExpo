@@ -2150,7 +2150,7 @@ function coverBlock(it, rankHtml) {
 }
 function placementTextBlock(it) {
   const rawSectionTitle = String(it.sectionTitle || "").trim();
-  const technicalSectionTitles = new Set(["editorialCard", "smallLockup", "appTrailerLockup"]);
+  const technicalSectionTitles = new Set(["editorialCard", "smallLockup", "appTrailerLockup", "\u9876\u90E8\u8F6E\u64AD"]);
   const sectionTitle = technicalSectionTitles.has(rawSectionTitle) ? "" : rawSectionTitle;
   const activityTitle = String(it.title || "").trim();
   const subtitle = String(it.subtitle || it.sectionSubtitle || "").trim();
