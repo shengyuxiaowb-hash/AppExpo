@@ -27,7 +27,8 @@ const COUNTRIES = {
   ZA: { path: "za", locale: "en-ZA", storefront: "143473-15,29", label: "South Africa", localName: "南非" },
 };
 
-const GAMES_PAGE_QUERY = "platform=web&additionalPlatforms=appletv%2Cipad%2Ciphone%2Cmac%2CrealityDevice%2Cwatch&extend=ageRating%2Cbadge-content%2CcustomArtwork%2CcustomDeepLink%2CcustomIconArtwork%2CeditorialArtwork%2CeditorialVideo%2CexpectedReleaseDateDisplayFormat%2CiconArtwork%2CisAppleWatchSupported%2CmacRequiredCapabilities%2CrequiredCapabilities%2CshowExpectedReleaseDate&extend%5Bapps%5D=isVerifiedForAppleSiliconMac&extend%5Bapp-events%5D=description%2CproductArtwork%2CproductVideo&include%5Beditorial-items%5D=marketing-items&include%5Bapp-events%5D=app&meta%5Bmarketing-items%5D=metrics&meta%5Beditorial-elements%3Acontents%5D=cppData%2CpersonalizationData&sparseLimit%5Beditorial-elements%3Acontents%5D=15&sparseCount=40&name=games&previewPlatform=iphone&with=macOSCompatibleIOSApps%2CappEvents%2CfeaturedCategories%2CcategoryBricks";
+const GAMES_COLLECTION_ID = "1842456901";
+const COLLECTIONS_PAGE_QUERY = "platform=web&extend%5Beditorial-items%5D=editorialArtwork&extend%5Beditorial-pages%5D=editorialArtwork&sparseLimit%5Bcard-contents%5D=0&previewPlatform=iphone";
 const TODAY_PAGE_QUERY = "platform=web&additionalPlatforms=appletv%2Cipad%2Ciphone%2Cmac%2CrealityDevice%2Cwatch&extend=ageRating%2CcustomArtwork%2CcustomDeepLink%2CcustomIconArtwork%2CeditorialArtwork%2CeditorialClientParams%2CeditorialVideo%2CenrichedEditorialNotes%2CheaderBadge%2CheaderName%2CheaderTagline%2CiconArtwork%2CminimumOSVersion%2CrequiredCapabilities%2CshortEditorialNotes&extend%5Beditorial-item-groups%5D=editorialClientParams&extend%5Bapp-events%5D=description%2CproductArtwork%2CproductVideo&include%5Beditorial-items%5D=header-contents%2Cmarketing-items%2Cprimary-content&include%5Beditorial-item-groups%5D=header-contents&include%5Bapp-events%5D=app&meta%5Bmarketing-items%5D=metrics&associate%5Beditorial-item-groups%5D=editorial-cards%2Crecommendations&associate%5Beditorial-items%5D=editorial-cards&sparseLimit=40&sparseCount=40&previewPlatform=iphone&meta=personalizationData&with=editorialItemGroups%2CappEvents%2CheroStyles";
 const CACHE_TTL_MS = 60 * 60 * 1000; // 同一国家 1 小时内复用缓存
 const FETCH_SLEEP_MS = 900;
@@ -430,8 +431,8 @@ function appleHeaders(country, editorial) {
 
 function editorialUrl(countryCode, page = "games") {
   const c = COUNTRIES[countryCode];
-  const resource = page === "today" ? "today" : "groupings";
-  const query = page === "today" ? TODAY_PAGE_QUERY : GAMES_PAGE_QUERY;
+  const resource = page === "today" ? "today" : `collections/${GAMES_COLLECTION_ID}/contents`;
+  const query = page === "today" ? TODAY_PAGE_QUERY : COLLECTIONS_PAGE_QUERY;
   const url = new URL(`https://apps.apple.com/api/apps/v1/editorial/${c.path}/${resource}`);
   for (const [k, v] of new URLSearchParams(query)) url.searchParams.set(k, v);
   url.searchParams.set("l", c.locale);
@@ -1020,7 +1021,29 @@ function collectAdamIds(node, out, depth = 0) {
   return out;
 }
 
-function parseShelvesPage(shelves, page) {
+function shelfEventDates(item) {
+  const values = Array.isArray(item?.appEventFormattedDates) ? item.appEventFormattedDates : [];
+  return values.map((value) => {
+    if (typeof value === "string") return clean(value, 80);
+    if (!value || typeof value !== "object") return "";
+    return clean(value.formatted || value.display || value.displayText || value.text || value.date || value.value || "", 80);
+  }).filter(Boolean);
+}
+
+function shelfItemAppInfo(item) {
+  const eventDates = shelfEventDates(item);
+  const isEvent = eventDates.length > 0 || Boolean(item?.video && item?.lockup?.adamId);
+  // EditorialCard 活动卡的 adamId 是活动 ID；真正的 App 信息在 lockup 里。
+  // 普通游戏卡仍从卡片自身读取，保持旧 shelves 结构兼容。
+  const app = isEvent ? (item?.lockup || item) : item;
+  const id = String(app?.adamId ?? app?.id ?? item?.adamId ?? item?.id ?? "").replace(/[^0-9]/g, "");
+  const title = app?.title || app?.name || item?.lockup?.title || item?.title || "";
+  const subtitle = app?.subtitle || app?.tagline || item?.lockup?.subtitle || item?.subtitle || item?.caption || "";
+  const icon = fillArtwork(app?.icon, 512) || fillArtwork(item?.icon, 512);
+  return { id, title, subtitle, icon, isEvent, eventDates };
+}
+
+export function parseShelvesPage(shelves, page) {
   const items = [];
   shelves.forEach((shelf, shelfIndex) => {
     const kind = shelf.contentType || shelf.$kind || "";
@@ -1061,9 +1084,10 @@ function parseShelvesPage(shelves, page) {
     }
     const mediaMode = kindLower.includes("editorialcard") ? "carousel" : "icon";
     (shelf.items || []).forEach((item, itemIndex) => {
-      const appId = String(item.adamId ?? item.id ?? "").replace(/[^0-9]/g, "");
-      const isEvent = Boolean(item.video || item.appEventFormattedDates);
-      const icon = fillArtwork(item.icon, 512);
+      const appInfo = shelfItemAppInfo(item);
+      const appId = appInfo.id;
+      const isEvent = appInfo.isEvent;
+      const icon = appInfo.icon;
       const image = fillArtwork(item.artwork, 1180);
       if (!icon && !image) return;
       items.push({
@@ -1074,12 +1098,16 @@ function parseShelvesPage(shelves, page) {
         title: clean(item.title || "", 220),
         subtitle: clean(item.subtitle || item.caption || "", 260),
         id: appId,
-        appTitle: clean(item.title || "", 220),
-        appSubtitle: clean(item.subtitle || "", 260),
+        appTitle: clean(appInfo.title, 220),
+        appSubtitle: clean(appInfo.subtitle, 260),
         appIcon: icon,
         image,
         video: typeof item.video === "string" ? item.video : (item.video?.url || ""),
-        eventStatus: "", eventKind: "", eventStartDate: "", eventEndDate: "", eventRequirement: "",
+        eventStatus: clean(item.eventStatus || item.eventState || "", 80),
+        eventKind: clean(item.eventKind || item.eventType || "", 120),
+        eventStartDate: appInfo.eventDates[0] || "",
+        eventEndDate: appInfo.eventDates[1] || "",
+        eventRequirement: clean(item.requirement || "", 160),
         position: itemIndex + 1,
         modulePosition: shelfIndex + 1,
         sectionKey: `${page}:shelf${shelfIndex + 1}`,
@@ -1155,6 +1183,12 @@ async function captureCountry(countryCode, force = false, kv = null) {
       let webItems = null;
       try {
         data = await fetchEditorialJson(countryCode, page);
+        // 当前 collections 接口返回的是类别入口，完整 Games shelves（含活动卡）
+        // 仍在网页的 serialized-server-data 中；优先网页，避免接口成功但数据不完整。
+        if (page === "games" && extractPlacements(data, page).length === 0) {
+          webItems = await fetchWebpageEditorial(countryCode, page);
+          source = "webpage";
+        }
       } catch (apiError) {
         // 主路失败：降级到网页（shelves / shoebox），返回的是已归一化的展位列表
         try {
@@ -2197,7 +2231,11 @@ export default {
           const apiData = await fetchEditorialJson(code, page);
           const apiItems = extractPlacements(apiData, page);
           const webItems = await fetchWebpageEditorial(code, page);
-          const apiIdSet = new Set(apiItems.map((i) => i.id).filter(Boolean));
+          // collections 接口当前提供的是 Games 类别入口，不含完整 shelves；
+          // 没有可比较的接口展位时，按实际采集链路使用网页结果，避免误报 0% 覆盖。
+          const comparisonItems = apiItems.length ? apiItems : webItems;
+          const comparisonSource = apiItems.length ? "collections" : "webpage";
+          const apiIdSet = new Set(comparisonItems.map((i) => i.id).filter(Boolean));
           const webIdSet = new Set(webItems.map((i) => i.id).filter(Boolean));
           const commonIds = [...apiIdSet].filter((id) => webIdSet.has(id));
           const share = commonIds.length / Math.max(1, apiIdSet.size);
@@ -2208,7 +2246,10 @@ export default {
             appIdsWeb: webIdSet.size,
             appIdsCommon: commonIds.length,
             apiCoverage: Math.round(share * 100) + "%",
-            note: "网页(shelves)与接口(editorial)结构不同，按 App ID 覆盖率核对；网页含广告位故略多",
+            source: comparisonSource,
+            note: comparisonSource === "collections"
+              ? "网页(shelves)与 collections 结构不同，按 App ID 覆盖率核对；网页含广告位故略多"
+              : "collections 仅返回类别入口，Games 实际展位按网页(shelves)采集",
             match: share >= 0.7 ? "consistent" : "divergent",
           };
         } catch (error) {

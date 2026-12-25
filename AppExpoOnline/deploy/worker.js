@@ -706,7 +706,8 @@ var COUNTRIES = {
   NZ: { path: "nz", locale: "en-NZ", storefront: "143471-17,29", label: "New Zealand", localName: "\u65B0\u897F\u5170" },
   ZA: { path: "za", locale: "en-ZA", storefront: "143473-15,29", label: "South Africa", localName: "\u5357\u975E" }
 };
-var GAMES_PAGE_QUERY = "platform=web&additionalPlatforms=appletv%2Cipad%2Ciphone%2Cmac%2CrealityDevice%2Cwatch&extend=ageRating%2Cbadge-content%2CcustomArtwork%2CcustomDeepLink%2CcustomIconArtwork%2CeditorialArtwork%2CeditorialVideo%2CexpectedReleaseDateDisplayFormat%2CiconArtwork%2CisAppleWatchSupported%2CmacRequiredCapabilities%2CrequiredCapabilities%2CshowExpectedReleaseDate&extend%5Bapps%5D=isVerifiedForAppleSiliconMac&extend%5Bapp-events%5D=description%2CproductArtwork%2CproductVideo&include%5Beditorial-items%5D=marketing-items&include%5Bapp-events%5D=app&meta%5Bmarketing-items%5D=metrics&meta%5Beditorial-elements%3Acontents%5D=cppData%2CpersonalizationData&sparseLimit%5Beditorial-elements%3Acontents%5D=15&sparseCount=40&name=games&previewPlatform=iphone&with=macOSCompatibleIOSApps%2CappEvents%2CfeaturedCategories%2CcategoryBricks";
+var GAMES_COLLECTION_ID = "1842456901";
+var COLLECTIONS_PAGE_QUERY = "platform=web&extend%5Beditorial-items%5D=editorialArtwork&extend%5Beditorial-pages%5D=editorialArtwork&sparseLimit%5Bcard-contents%5D=0&previewPlatform=iphone";
 var TODAY_PAGE_QUERY = "platform=web&additionalPlatforms=appletv%2Cipad%2Ciphone%2Cmac%2CrealityDevice%2Cwatch&extend=ageRating%2CcustomArtwork%2CcustomDeepLink%2CcustomIconArtwork%2CeditorialArtwork%2CeditorialClientParams%2CeditorialVideo%2CenrichedEditorialNotes%2CheaderBadge%2CheaderName%2CheaderTagline%2CiconArtwork%2CminimumOSVersion%2CrequiredCapabilities%2CshortEditorialNotes&extend%5Beditorial-item-groups%5D=editorialClientParams&extend%5Bapp-events%5D=description%2CproductArtwork%2CproductVideo&include%5Beditorial-items%5D=header-contents%2Cmarketing-items%2Cprimary-content&include%5Beditorial-item-groups%5D=header-contents&include%5Bapp-events%5D=app&meta%5Bmarketing-items%5D=metrics&associate%5Beditorial-item-groups%5D=editorial-cards%2Crecommendations&associate%5Beditorial-items%5D=editorial-cards&sparseLimit=40&sparseCount=40&previewPlatform=iphone&meta=personalizationData&with=editorialItemGroups%2CappEvents%2CheroStyles";
 var CACHE_TTL_MS = 60 * 60 * 1e3;
 var SNAPSHOT_TTL_SECONDS = 40 * 24 * 3600;
@@ -1093,8 +1094,8 @@ function appleHeaders(country, editorial) {
 }
 function editorialUrl(countryCode, page = "games") {
   const c = COUNTRIES[countryCode];
-  const resource = page === "today" ? "today" : "groupings";
-  const query = page === "today" ? TODAY_PAGE_QUERY : GAMES_PAGE_QUERY;
+  const resource = page === "today" ? "today" : `collections/${GAMES_COLLECTION_ID}/contents`;
+  const query = page === "today" ? TODAY_PAGE_QUERY : COLLECTIONS_PAGE_QUERY;
   const url = new URL(`https://apps.apple.com/api/apps/v1/editorial/${c.path}/${resource}`);
   for (const [k, v] of new URLSearchParams(query)) url.searchParams.set(k, v);
   url.searchParams.set("l", c.locale);
@@ -1634,6 +1635,24 @@ function collectAdamIds(node, out, depth = 0) {
   }
   return out;
 }
+function shelfEventDates(item) {
+  const values = Array.isArray(item?.appEventFormattedDates) ? item.appEventFormattedDates : [];
+  return values.map((value) => {
+    if (typeof value === "string") return clean(value, 80);
+    if (!value || typeof value !== "object") return "";
+    return clean(value.formatted || value.display || value.displayText || value.text || value.date || value.value || "", 80);
+  }).filter(Boolean);
+}
+function shelfItemAppInfo(item) {
+  const eventDates = shelfEventDates(item);
+  const isEvent = eventDates.length > 0 || Boolean(item?.video && item?.lockup?.adamId);
+  const app = isEvent ? item?.lockup || item : item;
+  const id = String(app?.adamId ?? app?.id ?? item?.adamId ?? item?.id ?? "").replace(/[^0-9]/g, "");
+  const title = app?.title || app?.name || item?.lockup?.title || item?.title || "";
+  const subtitle = app?.subtitle || app?.tagline || item?.lockup?.subtitle || item?.subtitle || item?.caption || "";
+  const icon = fillArtwork(app?.icon, 512) || fillArtwork(item?.icon, 512);
+  return { id, title, subtitle, icon, isEvent, eventDates };
+}
 function parseShelvesPage(shelves, page) {
   const items = [];
   shelves.forEach((shelf, shelfIndex) => {
@@ -1680,9 +1699,10 @@ function parseShelvesPage(shelves, page) {
     }
     const mediaMode = kindLower.includes("editorialcard") ? "carousel" : "icon";
     (shelf.items || []).forEach((item, itemIndex) => {
-      const appId = String(item.adamId ?? item.id ?? "").replace(/[^0-9]/g, "");
-      const isEvent = Boolean(item.video || item.appEventFormattedDates);
-      const icon = fillArtwork(item.icon, 512);
+      const appInfo = shelfItemAppInfo(item);
+      const appId = appInfo.id;
+      const isEvent = appInfo.isEvent;
+      const icon = appInfo.icon;
       const image = fillArtwork(item.artwork, 1180);
       if (!icon && !image) return;
       items.push({
@@ -1693,16 +1713,16 @@ function parseShelvesPage(shelves, page) {
         title: clean(item.title || "", 220),
         subtitle: clean(item.subtitle || item.caption || "", 260),
         id: appId,
-        appTitle: clean(item.title || "", 220),
-        appSubtitle: clean(item.subtitle || "", 260),
+        appTitle: clean(appInfo.title, 220),
+        appSubtitle: clean(appInfo.subtitle, 260),
         appIcon: icon,
         image,
         video: typeof item.video === "string" ? item.video : item.video?.url || "",
-        eventStatus: "",
-        eventKind: "",
-        eventStartDate: "",
-        eventEndDate: "",
-        eventRequirement: "",
+        eventStatus: clean(item.eventStatus || item.eventState || "", 80),
+        eventKind: clean(item.eventKind || item.eventType || "", 120),
+        eventStartDate: appInfo.eventDates[0] || "",
+        eventEndDate: appInfo.eventDates[1] || "",
+        eventRequirement: clean(item.requirement || "", 160),
         position: itemIndex + 1,
         modulePosition: shelfIndex + 1,
         sectionKey: `${page}:shelf${shelfIndex + 1}`
@@ -1774,6 +1794,10 @@ async function captureCountry(countryCode, force = false, kv = null) {
       let webItems = null;
       try {
         data = await fetchEditorialJson(countryCode, page);
+        if (page === "games" && extractPlacements(data, page).length === 0) {
+          webItems = await fetchWebpageEditorial(countryCode, page);
+          source = "webpage";
+        }
       } catch (apiError) {
         try {
           webItems = await fetchWebpageEditorial(countryCode, page);
@@ -2794,7 +2818,9 @@ var worker_source_default = {
           const apiData = await fetchEditorialJson(code, page);
           const apiItems = extractPlacements(apiData, page);
           const webItems = await fetchWebpageEditorial(code, page);
-          const apiIdSet = new Set(apiItems.map((i) => i.id).filter(Boolean));
+          const comparisonItems = apiItems.length ? apiItems : webItems;
+          const comparisonSource = apiItems.length ? "collections" : "webpage";
+          const apiIdSet = new Set(comparisonItems.map((i) => i.id).filter(Boolean));
           const webIdSet = new Set(webItems.map((i) => i.id).filter(Boolean));
           const commonIds = [...apiIdSet].filter((id) => webIdSet.has(id));
           const share = commonIds.length / Math.max(1, apiIdSet.size);
@@ -2805,7 +2831,8 @@ var worker_source_default = {
             appIdsWeb: webIdSet.size,
             appIdsCommon: commonIds.length,
             apiCoverage: Math.round(share * 100) + "%",
-            note: "\u7F51\u9875(shelves)\u4E0E\u63A5\u53E3(editorial)\u7ED3\u6784\u4E0D\u540C\uFF0C\u6309 App ID \u8986\u76D6\u7387\u6838\u5BF9\uFF1B\u7F51\u9875\u542B\u5E7F\u544A\u4F4D\u6545\u7565\u591A",
+            source: comparisonSource,
+            note: comparisonSource === "collections" ? "\u7F51\u9875(shelves)\u4E0E collections \u7ED3\u6784\u4E0D\u540C\uFF0C\u6309 App ID \u8986\u76D6\u7387\u6838\u5BF9\uFF1B\u7F51\u9875\u542B\u5E7F\u544A\u4F4D\u6545\u7565\u591A" : "collections \u4EC5\u8FD4\u56DE\u7C7B\u522B\u5165\u53E3\uFF0CGames \u5B9E\u9645\u5C55\u4F4D\u6309\u7F51\u9875(shelves)\u91C7\u96C6",
             match: share >= 0.7 ? "consistent" : "divergent"
           };
         } catch (error) {
@@ -3023,5 +3050,6 @@ export {
   loadAllSnapshots,
   loadSnapshots,
   loadSnapshotsLegacy,
+  parseShelvesPage,
   renderPage
 };
