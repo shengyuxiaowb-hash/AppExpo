@@ -144,6 +144,14 @@ function placementKey(item) {
   ].join("\x1f");
 }
 
+function isExcludedPlacement(item) {
+  const sectionTitle = String(item?.sectionTitle || "").trim();
+  return sectionTitle === "顶部轮播"
+    || sectionTitle === "smallLockup"
+    || sectionTitle === "appTrailerLockup"
+    || (item?.mediaMode === "carousel" && !sectionTitle);
+}
+
 function snapshotItem(item) {
   return {
     page: item.page, mediaMode: item.mediaMode, sectionTitle: item.sectionTitle, sectionSubtitle: item.sectionSubtitle,
@@ -172,7 +180,9 @@ async function saveSnapshot(kv, countryCode, items, capturedAt = new Date().toIS
   const merged = new Map();
   try {
     const existing = await kv.get(key, { type: "json" });
-    for (const item of existing?.items || []) merged.set(placementKey(item), item);
+    for (const item of existing?.items || []) {
+      if (!isExcludedPlacement(item)) merged.set(placementKey(item), item);
+    }
   } catch { /* KV 写入失败不影响采集 */ }
   for (const item of items || []) {
     const id = placementKey(item);
@@ -845,7 +855,7 @@ function markWhitelist(items) {
   for (const game of GAMES) {
     for (const appId of game.appIds || []) byId.set(String(appId), game);
   }
-  return items.map((item) => {
+  return items.filter((item) => !isExcludedPlacement(item)).map((item) => {
     const game = byId.get(String(item.id));
     return { ...item, whitelisted: Boolean(game), whitelistName: game ? game.name : "" };
   });
@@ -923,7 +933,9 @@ function mergeWeeklyItemsByCountry(snaps, currentWeek) {
   for (const snap of currentWeekSnaps) {
     if (!weeklyByCountry.has(snap.country)) weeklyByCountry.set(snap.country, new Map());
     const items = weeklyByCountry.get(snap.country);
-    for (const item of snap.items || []) items.set(placementKey(item), item);
+    for (const item of snap.items || []) {
+      if (!isExcludedPlacement(item)) items.set(placementKey(item), item);
+    }
   }
   return weeklyByCountry;
 }
@@ -2293,6 +2305,7 @@ export default {
         let batch = batches.find((b) => b.date === snap.date);
         if (!batch) { batch = { date: snap.date, entries: new Map() }; batches.push(batch); }
         for (const it of snap.items) {
+          if (isExcludedPlacement(it)) continue;
           if (!ids.has(String(it.id))) continue;
           const dedupeKey = placementKey(it);
           const existing = batch.entries.get(dedupeKey);
@@ -2341,7 +2354,7 @@ export default {
         const snaps = await loadSnapshots(kv);
       const days = [];
       for (const snap of snaps) {
-        const matched = snap.items.filter((it) => ids.has(String(it.id)));
+        const matched = snap.items.filter((it) => !isExcludedPlacement(it) && ids.has(String(it.id)));
         if (!matched.length) continue;
         let day = days.find((d) => d.date === snap.date);
         if (!day) {
@@ -2365,6 +2378,7 @@ export default {
         for (const snap of snaps) {
           if (weekFilter !== null && snap.week !== weekFilter) continue;
           for (const it of snap.items) {
+            if (isExcludedPlacement(it)) continue;
             if (!it.whitelisted) continue;
             const key = `${it.page}|${it.sectionTitle}|${it.id}`;
             const existing = map.get(key);
