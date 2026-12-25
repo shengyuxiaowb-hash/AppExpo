@@ -2149,11 +2149,13 @@ function coverBlock(it, rankHtml) {
     + '</div>';
 }
 function placementTextBlock(it) {
-  const sectionTitle = String(it.sectionTitle || "").trim();
+  const rawSectionTitle = String(it.sectionTitle || "").trim();
+  const technicalSectionTitles = new Set(["editorialCard", "smallLockup", "appTrailerLockup"]);
+  const sectionTitle = technicalSectionTitles.has(rawSectionTitle) ? "" : rawSectionTitle;
   const activityTitle = String(it.title || "").trim();
   const subtitle = String(it.subtitle || it.sectionSubtitle || "").trim();
   const mainTitle = sectionTitle || activityTitle;
-  const showActivityTitle = activityTitle && activityTitle !== sectionTitle;
+  const showActivityTitle = Boolean(sectionTitle && activityTitle && activityTitle !== sectionTitle);
   const showSubtitle = subtitle && subtitle !== activityTitle;
   const capturedAt = formatCapturedAt(it.capturedAt);
   return '<div class="title">' + escapeHtml(mainTitle) + '</div>'
